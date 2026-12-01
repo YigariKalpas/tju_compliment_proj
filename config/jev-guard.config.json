@@ -1,0 +1,6 @@
+{
+  "_comment": "团队统一口径模板。用法：复制到 jev-guard 包根 config.json 后重启 DSH。不要直接改这个文件当作已生效配置——改它等于改全组约定，需 PR。说明见 docs/团队开发配置规范.md",
+  "_updated": "2026-11-11",
+  "lang": "zh-CN",
+  "notifyInSession": false
+}
