@@ -1,0 +1,22 @@
+---
+# 团队统一格式。改这里等于改全组约定：先 Issue，再 PR。
+# 用法：clang-format -i src/**/*.cpp src/**/*.h   （CI 会检查格式漂移）
+BasedOnStyle: LLVM
+Language: Cpp
+Standard: c++17
+IndentWidth: 4
+ContinuationIndentWidth: 4
+AccessModifierOffset: -4
+ColumnLimit: 110
+PointerAlignment: Left
+DerivePointerAlignment: false
+BreakBeforeBraces: Attach
+SortIncludes: CaseSensitive
+IncludeBlocks: Preserve
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AlignTrailingComments: true
+SpacesBeforeTrailingComments: 2
+KeepEmptyLinesAtTheStartOfBlocks: false
+...
