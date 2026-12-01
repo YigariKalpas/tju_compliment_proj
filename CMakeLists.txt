@@ -22,18 +22,70 @@ function(mc_set_warnings target)
     endif()
 endfunction()
 
-# ── 核心静态库（后续 lexgen / parsegen / ir 都往里加源文件）────────────────────
-add_library(mc_core STATIC
+# ════════════════════════════════════════════════════════════════════════════
+# 模块划分严格对应 README §4 的目录层次；依赖方向单向（上层 → 下层），
+# 便于 A/B/C/D 四线并行开发时"改一个模块不影响别人的链接"。
+#
+#   mc_common  ← 基础设施（位集、诊断）
+#   mc_front   ← 扫描器运行时 / AST / 语义检查
+#   mc_ir      ← TAC 发射与解释器（依赖 front 的 AST）
+#   mc_lexgen  ← 词法生成器（A 线）
+#   mc_parsegen← 语法生成器（B 线）
+#   mc_viz     ← DOT 导出（D 线）
+#   mc / mc-gen← 两个可执行入口
+# ════════════════════════════════════════════════════════════════════════════
+
+# ── 基础设施 ────────────────────────────────────────────────────────────────
+add_library(mc_common STATIC
     src/common/bitset.cpp
     src/common/diagnostic.cpp
 )
-target_include_directories(mc_core PUBLIC src)
-mc_set_warnings(mc_core)
+# 头文件按 "common/xxx.h"、"front/xxx.h" 的路径引用，因此把 src/ 作为公共 include 根。
+target_include_directories(mc_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+mc_set_warnings(mc_common)
+
+# ── 前端：token / AST / 语义检查 ─────────────────────────────────────────────
+add_library(mc_front STATIC
+    src/front/token.cpp
+    src/front/ast.cpp
+    src/front/sema.cpp
+)
+target_link_libraries(mc_front PUBLIC mc_common)
+mc_set_warnings(mc_front)
+
+# ── 词法生成器（A 线）────────────────────────────────────────────────────────
+add_library(mc_lexgen STATIC src/lexgen/lexgen.cpp)
+target_link_libraries(mc_lexgen PUBLIC mc_common)
+mc_set_warnings(mc_lexgen)
+
+# ── 语法生成器（B 线）────────────────────────────────────────────────────────
+add_library(mc_parsegen STATIC src/parsegen/parsegen.cpp)
+target_link_libraries(mc_parsegen PUBLIC mc_common)
+mc_set_warnings(mc_parsegen)
+
+# ── 中间代码（C 线）─────────────────────────────────────────────────────────
+add_library(mc_ir STATIC
+    src/ir/tac.cpp
+    src/ir/interp.cpp
+)
+target_link_libraries(mc_ir PUBLIC mc_front)
+mc_set_warnings(mc_ir)
+
+# ── 图导出（D 线）───────────────────────────────────────────────────────────
+add_library(mc_viz STATIC src/viz/dot.cpp)
+target_link_libraries(mc_viz PUBLIC mc_common)
+mc_set_warnings(mc_viz)
 
 # ── 可执行入口 ──────────────────────────────────────────────────────────────
+# mc：编译/解释驱动（骨架阶段只有 --version / --selftest / --help）
 add_executable(mc src/cli/main.cpp)
-target_link_libraries(mc PRIVATE mc_core)
+target_link_libraries(mc PRIVATE mc_common mc_front mc_lexgen mc_parsegen mc_ir mc_viz)
 mc_set_warnings(mc)
+
+# mc-gen：由 specs/ 生成分析器源码，产物落 gen/（README §3.2）
+add_executable(mc-gen src/cli/mc_gen_main.cpp)
+target_link_libraries(mc-gen PRIVATE mc_common mc_front mc_lexgen mc_parsegen)
+mc_set_warnings(mc-gen)
 
 # ── 测试（自带轻量断言，不依赖外网；GoogleTest 可在内网可用时替换）──────────────
 enable_testing()
@@ -41,8 +93,12 @@ add_executable(mc_tests
     tests/tinytest.cpp
     tests/unit/test_bitset.cpp
     tests/unit/test_diagnostic.cpp
+    tests/unit/test_token.cpp
+    tests/unit/test_ast.cpp
+    tests/unit/test_dot.cpp
+    tests/unit/test_skeleton.cpp
 )
 target_include_directories(mc_tests PRIVATE tests)
-target_link_libraries(mc_tests PRIVATE mc_core)
+target_link_libraries(mc_tests PRIVATE mc_common mc_front mc_lexgen mc_parsegen mc_ir mc_viz)
 mc_set_warnings(mc_tests)
 add_test(NAME unit COMMAND mc_tests)
