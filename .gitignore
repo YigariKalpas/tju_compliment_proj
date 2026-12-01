@@ -1,0 +1,42 @@
+# ── 构建产物 ────────────────────────────────────────────────────────────────
+/build/
+/out/
+/third_party/
+*.o
+*.obj
+*.exe
+*.pdb
+*.ilk
+*.dSYM/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+
+# 注意：gen/ 是按 README §4 要求"提交进仓库"的生成物（文件头写 GENERATED），
+#       因此这里**不**忽略 /gen/；手改生成物才是禁止的。
+
+# ── 本地便携工具链（不入库，见 docs/环境配置与验证.md）────────────────────────
+/.toolchain/
+
+# ── 旧工作区快照（encode/）：只在本机留档，整份不入库 ───────────────────────
+/encode/
+
+# ── 编辑器 / 系统 ──────────────────────────────────────────────────────────
+.vs/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# ── 绝不提交 ───────────────────────────────────────────────────────────────
+secrets.json
+config.json
+.env
+.env.*
+*.local
+
+# 注意：docs/ 与 docs/img/ 里的图**要**提交（评审要能直接看），不要忽略

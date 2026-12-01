@@ -1,0 +1,8 @@
+digraph AST {
+  node [fontname="Microsoft YaHei", shape=box, style=rounded];
+  a [label="程序"];
+  b [label="变量声明 int n"];
+  c [label="循环 while (i <= n)"];
+  d [label="赋值 sum = sum + i"];
+  a -> b; a -> c; c -> d;
+}

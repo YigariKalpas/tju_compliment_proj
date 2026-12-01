@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>文档要求与目标产出分析</title>
+<style>
+  :root{--ink:#1a1a1a;--line:#d8dde3;--accent:#14507a;--code-bg:#f5f7fa;--tbl-head:#eef3f7;--zebra:#fafbfc;}
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Hiragino Sans GB","Segoe UI",system-ui,sans-serif;font-size:10.6pt;line-height:1.66;}
+  .page{max-width:860px;margin:0 auto;padding:28px 34px 60px;}
+  h1{font-size:21pt;line-height:1.3;margin:.2em 0 .5em;padding-bottom:.35em;border-bottom:3px solid var(--accent);}
+  h2{font-size:14pt;margin:1.5em 0 .5em;padding:.25em 0 .25em .5em;border-left:5px solid var(--accent);background:linear-gradient(90deg,#f2f7fb,transparent);}
+  h3{font-size:12pt;margin:1.1em 0 .35em;color:#123f5e;}
+  p{margin:.45em 0 .55em;}
+  ul,ol{margin:.35em 0 .6em;padding-left:1.55em;}
+  li{margin:.16em 0;}
+  strong{color:#0d3d5c;}
+  a{color:var(--accent);text-decoration:none;border-bottom:1px dotted #9bbcd4;}
+  code{font-family:"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace;font-size:.885em;background:var(--code-bg);border:1px solid #e2e8ef;border-radius:3px;padding:.08em .32em;color:#0b3d5c;word-break:break-word;}
+  pre{background:#1f2933;color:#e6edf3;border-radius:6px;padding:11px 13px;overflow-x:auto;line-height:1.5;font-size:8.9pt;margin:.6em 0 .9em;page-break-inside:avoid;break-inside:avoid;}
+  pre code{background:none;border:0;padding:0;color:inherit;font-size:inherit;}
+  blockquote{margin:.7em 0;padding:.55em .9em;background:#fbf7ea;border-left:4px solid #d9b44a;color:#4a3f22;font-size:.96em;}
+  blockquote p{margin:.15em 0;}
+  table.tb{width:100%;border-collapse:collapse;margin:.65em 0 1em;font-size:9.3pt;}
+  table.tb th{background:var(--tbl-head);text-align:left;font-weight:600;color:#123f5e;border:1px solid var(--line);padding:5px 7px;vertical-align:top;}
+  table.tb td{border:1px solid var(--line);padding:5px 7px;vertical-align:top;line-height:1.5;}
+  table.tb tr:nth-child(even) td{background:var(--zebra);}
+  table.tb tr{page-break-inside:avoid;break-inside:avoid;}
+  hr{border:0;border-top:1px solid var(--line);margin:1.6em 0;}
+  h2,h3{page-break-after:avoid;break-after:avoid;}
+  @page{size:A4;margin:15mm 14mm 16mm;}
+  @media print{.page{max-width:none;padding:0;} pre{background:#f4f6f8;color:#1b2733;border:1px solid #dfe5ec;}}
+</style>
+</head>
+<body><div class="page">
+<h1 id="h0">文档要求与目标产出分析</h1>
+<blockquote>
+<p><strong>这份文件回答三个问题</strong>：课程到底要哪几份文档？每份文档&quot;写成什么样&quot;才算达标？每一章背后必须有什么<strong>证据</strong>才算有产出？
+<strong>与《技术栈与算法文档》的关系</strong>：那份是&quot;技术层&quot;（算法怎么做），这份是&quot;交付层&quot;（凭什么给你分）。两者用附录 F 的映射表对接。</p>
+</blockquote>
+<hr>
+<h2 id="h9">1. 结论先行</h2>
+<p>课程评的不是&quot;字数&quot;，是<strong>可验证的产出</strong>与<strong>可追溯的过程</strong>。评分表里 40% 功能分只有一种证明方式——<strong>现场跑给他看</strong>；20% 文档分只有一种证明方式——<strong>每一句结论后面有截图/数据/表格</strong>；15% 过程分只有一种证明方式——<strong>Git 平台上的客观痕迹</strong>（而不是事后补写的总结）。</p>
+<p>因此本文档把要求翻译成&quot;<strong>目标产出</strong>&quot;（output），而不是&quot;章节标题&quot;（section）。判据统一为一句：<strong>评审读完这一节，能得出什么结论、凭什么相信。</strong></p>
+<hr>
+<h2 id="h19">2. 要求盘点（原文口径）</h2>
+<table class="tb">
+<thead>
+<tr>
+<th>来源位置（PDF）</th>
+<th>要求</th>
+<th>对应产出形态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>二·提交内容</td>
+<td>① 源代码 ② 《程序设计文档》（Word 或 PDF）③ 答辩 PPT</td>
+<td>三件套，缺一即扣分</td>
+</tr>
+<tr>
+<td>二·《程序设计文档》内容建议</td>
+<td>（1）整体方案（2）系统设计（概要+详细）（3）系统实现（关键代码截图）（4）系统测试（案例+结果）（5）过程管理与团队合作（6）GenAI 使用情况</td>
+<td>六章 + 附录</td>
+</tr>
+<tr>
+<td>二·过程管理与团队合作佐证</td>
+<td>Git 平台<strong>可访问链接</strong>；&quot;团队协作与过程管理&quot;章节需图文结合，含 a 贡献者统计 / b Commit 历史 / c Issues 看板 / d PR·MR 评审</td>
+<td>4 类截图 + 一一对应说明</td>
+</tr>
+<tr>
+<td>二·GenAI 使用规范</td>
+<td>禁止直接粘贴生成代码，核心算法须理解并自主实现；答辩追问讲不清按不及格；文档末尾附使用说明</td>
+<td>合规说明 + 可口头讲解</td>
+</tr>
+<tr>
+<td>三·答辩</td>
+<td>15 分钟（讲 10 + 问 5）；演示生成器使用、token、AST、中间代码、（可选）机器码；源程序须含声明/赋值/条件/循环/输入输出</td>
+<td>PPT + 现场演示脚本</td>
+</tr>
+<tr>
+<td>二·评分</td>
+<td>功能 40 / 文档 20 / 答辩 20 / 过程 15 / 按时 5</td>
+<td>按权重分配精力</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="h106">3. 四份文档的角色矩阵</h2>
+<table class="tb">
+<thead>
+<tr>
+<th>文档</th>
+<th>权重</th>
+<th>目标读者</th>
+<th>要让他得出的结论</th>
+<th>必须附的证据</th>
+<th>失败形态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>《程序设计文档》</td>
+<td>20%</td>
+<td>教师/助教（细读）</td>
+<td>&quot;算法是他自己实现的，测试是有效的，过程是真实的&quot;</td>
+<td>状态数对比、冲突报告、AST/TAC 截图、测试表、覆盖率、四类过程截图</td>
+<td>只有文字；贴整屏代码；测试只写&quot;通过&quot;</td>
+</tr>
+<tr>
+<td>答辩 PPT + 现场演示</td>
+<td>20%</td>
+<td>教师（10 分钟判断）</td>
+<td>&quot;能跑、懂原理、答得上&quot;</td>
+<td>一条命令跑完的现场 demo、NFA→DFA→最小化图、冲突报告、优化前后数据</td>
+<td>演示卡在环境；只会念稿；答不出&quot;为什么&quot;</td>
+</tr>
+<tr>
+<td>过程佐证章节</td>
+<td>15%</td>
+<td>助教（核对痕迹）</td>
+<td>&quot;分工真实、迭代连续&quot;</td>
+<td>Contributors / Commit / Issue 看板 / PR 评审四类截图</td>
+<td>最后一天集中补 commit；一人单账号提交</td>
+</tr>
+<tr>
+<td>GenAI 使用说明</td>
+<td>合规项（可致不及格）</td>
+<td>教师（抽查）</td>
+<td>&quot;核心算法是自主实现的&quot;</td>
+<td>工具名 + 用途边界 + 审查方式 + 声明</td>
+<td>空泛一句&quot;用了 AI 辅助&quot;</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="h216">4. 《程序设计文档》目标产出分解</h2>
+<blockquote>
+<p>写法：每章先写&quot;结论句&quot;，再写支撑材料。<strong>评审按结论句找证据，找不到就扣分。</strong></p>
+</blockquote>
+<table class="tb">
+<thead>
+<tr>
+<th>章</th>
+<th>目标产出（结论句）</th>
+<th>支撑材料（缺一不可）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 整体方案</td>
+<td>&quot;我们把'规则'编译成'分析器'，共两个生成器 + 一条前端流水线&quot;</td>
+<td>流水线图；生成器/生成物/驱动的三态区分；<code>demo.mc → token → AST → TAC → 结果</code> 的一条命令截图</td>
+</tr>
+<tr>
+<td>2 概要设计</td>
+<td>&quot;模块边界与数据契约是固定的，四人可并行&quot;</td>
+<td>模块图；token/AST/诊断/IR 的 JSON 契约表；目录结构</td>
+</tr>
+<tr>
+<td>3 详细设计</td>
+<td>&quot;核心算法选型有依据，冲突有策略&quot;</td>
+<td>算法表（Thompson/子集/最小化/LL 或 LALR/回填）；<strong>冲突消解策略表</strong>；文法预处理前后对照；LL(1) 或 ACTION/GOTO 表片段</td>
+</tr>
+<tr>
+<td>4 系统实现</td>
+<td>&quot;关键路径由我们手写，关键代码可讲解&quot;</td>
+<td>每模块 ≤ 40 行关键代码 + 说明；NFA/DFA/最小化三张图；LR 状态图；AST 可视化截图</td>
+</tr>
+<tr>
+<td>5 系统测试</td>
+<td>&quot;正确性有差分背书，错误路径也测了&quot;</td>
+<td>测试金字塔表（单元/黄金/错误/端到端/差分）；错误用例表（错误码+行号）；覆盖率报告；与 gcc 的差分结果</td>
+</tr>
+<tr>
+<td>6 过程管理与团队合作</td>
+<td>&quot;分工与节奏在平台上可查&quot;</td>
+<td>Contributors 截图（含账号↔成员对应）；代表性 Commit 列表（含 additions/deletions）；Issue/看板截图（负责人+状态）；PR 评审截图（有意见、有修改、有合并）</td>
+</tr>
+<tr>
+<td>附 GenAI</td>
+<td>&quot;AI 只做辅助，核心算法自主实现&quot;</td>
+<td>工具与版本；用途清单（含&quot;未使用&quot;的明确声明）；审查方式；组员签名式声明</td>
+</tr>
+<tr>
+<td>附 限制与后续</td>
+<td>&quot;我们知道自己的边界&quot;</td>
+<td>一元负号、<code>&amp;&amp;</code>/<code>||</code>、数组/函数、块作用域等未做项 + 影响 + 下一步</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="h330">5. 过程佐证章节：四类证据的最小集</h2>
+<table class="tb">
+<thead>
+<tr>
+<th>证据</th>
+<th>最小要求</th>
+<th>一句话说明（写在图下）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a 贡献者统计</td>
+<td>Contributors 页面 + 活跃度图</td>
+<td>&quot;账号 A↔张三（词法），B↔李四（语法）…；4 人均有连续提交&quot;</td>
+</tr>
+<tr>
+<td>b Commit 历史</td>
+<td>至少 6 个里程碑性 commit + 每人 additions/deletions 截图</td>
+<td>&quot;M1–M5 各阶段都有提交；提交说明遵循 feat/fix/test/docs&quot;</td>
+</tr>
+<tr>
+<td>c Issues/看板</td>
+<td>每个模块 ≥ 1 个 Issue（含验收标准），看板有 To Do/Doing/Done 三列</td>
+<td>&quot;任务拆解到人、有进度、有完成态&quot;</td>
+</tr>
+<tr>
+<td>d PR/MR</td>
+<td>≥ 4 个已合并 PR，每个含至少 1 条评审意见与后续修改</td>
+<td>&quot;分支开发 → 评审 → 修改 → 合并&quot;闭环</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>判据：<strong>不看总结写得多好，只看截图里有没有时间和人</strong>。截图必须能看出日期、账号、状态。</p>
+</blockquote>
+<hr>
+<h2 id="h400">6. 答辩 PPT 的目标产出（10 分钟要证明的 5 件事）</h2>
+<ol>
+<li><strong>能跑</strong>：一条命令 → <code>demo.mc</code> 的 token 流、AST 图、TAC、运行结果（五类语句全覆盖）。</li>
+<li><strong>懂原理</strong>：NFA→DFA→最小化<strong>状态数变化</strong>（57→21→12 这类硬数字）；LR 项集与冲突消解。</li>
+<li><strong>有边界</strong>：错误程序一次报多条（错误码+行号）；说明&quot;哪些故意不做&quot;。</li>
+<li><strong>有过程</strong>：Contributors/Commit/Issue/PR 四张图，10 秒带过。</li>
+<li><strong>答得上</strong>：附录 C 的 15 问里，至少能接住&quot;为什么不用 flex&quot;&quot;为什么 LL 处理不了左递归&quot;&quot;悬空 else 怎么定&quot;。</li>
+</ol>
+<hr>
+<h2 id="h431">7. 证据类型 × 谁产出 × 何时产出</h2>
+<table class="tb">
+<thead>
+<tr>
+<th>证据</th>
+<th>生产者</th>
+<th>产出时点</th>
+<th>存放</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>状态数/表规模/优化前后数据</td>
+<td>A（词法）、C（IR）</td>
+<td>对应里程碑当天</td>
+<td><code>docs/evidence/*.md</code> + 图</td>
+</tr>
+<tr>
+<td>NFA/DFA/AST/CFG 图</td>
+<td>A、D</td>
+<td>里程碑当天</td>
+<td><code>docs/img/</code></td>
+</tr>
+<tr>
+<td>测试表与覆盖率</td>
+<td>D</td>
+<td>每周</td>
+<td><code>docs/testing.md</code></td>
+</tr>
+<tr>
+<td>过程截图</td>
+<td>D（PM 角色）</td>
+<td><strong>每周五</strong></td>
+<td><code>docs/process/</code></td>
+</tr>
+<tr>
+<td>一条命令的端到端录屏</td>
+<td>D</td>
+<td>D17 后</td>
+<td>答辩兜底</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>关键纪律：<strong>证据在里程碑当天产出</strong>。补拍/补截的痕迹（同一分钟几十条 commit、截图里没有日期）是过程分最大的杀手。</p>
+</blockquote>
+<hr>
+<h2 id="h530">8. 十条反模式（评审一眼能看出）</h2>
+<ol>
+<li>文档里只有架构和大段文字，<strong>没有一张运行结果截图</strong>。</li>
+<li>贴 200 行代码证明&quot;实现了&quot;，但没有<strong>算法说明与复杂度</strong>。</li>
+<li>最小化&quot;做了&quot;，但<strong>给不出前后状态数</strong>。</li>
+<li>冲突&quot;消解了&quot;，但<strong>说不出消解策略与依据</strong>。</li>
+<li>测试写&quot;测试通过&quot;，<strong>没有用例表、没有错误码、没有覆盖率</strong>。</li>
+<li>错误处理只有&quot;报错并退出&quot;，<strong>没有恢复、没有多错并报</strong>。</li>
+<li>过程章节是<strong>最后一天写的总结</strong>，截图里 commit 集中在同一天。</li>
+<li>只有一个人有 commit（其余人&quot;在他电脑上写的&quot;）。</li>
+<li>答辩演示靠&quot;上次跑过&quot;的截图，现场不敢敲命令。</li>
+<li>GenAI 说明写&quot;仅供学习参考&quot;，但组员讲不清 Thompson / 项集构造。</li>
+</ol>
+<hr>
+<h2 id="h586">9. 提交前质量门（12 项，全绿才提交）</h2>
+<ul>
+<li>☐ 三件套齐：源码（可访问仓库）+ 文档（Word/PDF）+ PPT</li>
+<li>☐ 文档六章齐全，每章有至少 1 张图表或数据</li>
+<li>☐ 五类语句的源程序 + 期望输出固定在文档与 PPT 中</li>
+<li>☐ 词法/语法/语义错误各 ≥ 3 例，含错误码与行号</li>
+<li>☐ NFA / DFA / 最小化 / LR 状态 / AST / TAC 六张图</li>
+<li>☐ 状态数、表规模、优化前后等<strong>量化数据</strong>至少 3 处</li>
+<li>☐ 过程四类截图齐全，且能看出时间与账号</li>
+<li>☐ GenAI 说明含工具、用途、审查方式、声明</li>
+<li>☐ 限制与后续工作一节（主动声明未做项）</li>
+<li>☐ 仓库对教师/助教可访问（私有仓库已授权）</li>
+<li>☐ 演示脚本彩排 ≥ 2 次，含&quot;环境崩了&quot;的兜底录屏</li>
+<li>☐ 提交时间早于截止（周三 23:59）</li>
+</ul>
+<hr>
+<h2 id="h652">10. 与技术文档的对接</h2>
+<table class="tb">
+<thead>
+<tr>
+<th>本文件（交付层）</th>
+<th>《技术栈与算法文档》对应节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>§4 第 1 章</td>
+<td>0 速览、2 总体架构</td>
+</tr>
+<tr>
+<td>§4 第 2 章</td>
+<td>2.2 数据契约、2.3 目录结构</td>
+</tr>
+<tr>
+<td>§4 第 3 章</td>
+<td>4.2–4.5、5.1–5.4（含冲突策略表）</td>
+</tr>
+<tr>
+<td>§4 第 4 章</td>
+<td>4.8、5.5、6、7.2–7.4</td>
+</tr>
+<tr>
+<td>§4 第 5 章</td>
+<td>9.1 测试金字塔、附录 D 检查清单</td>
+</tr>
+<tr>
+<td>§4 第 6 章</td>
+<td>10.1 分工、10.2 Git 过程管理</td>
+</tr>
+<tr>
+<td>§6 答辩</td>
+<td>10.3 答辩脚本、10.5 风险预案、附录 C 15 问</td>
+</tr>
+</tbody>
+</table>
+
+</div></body></html>

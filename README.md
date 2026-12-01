@@ -12,6 +12,7 @@ samples/demo.mc ──► token 流 → AST → 语义检查 → TAC（四元式
 
 演示程序 `samples/demo.mc` 覆盖课程要求的五类语句：**变量声明、赋值、条件分支、循环、输入输出**。
 
+
 ---
 
 ## 2. 实现方案
@@ -53,6 +54,23 @@ GoogleTest 走 CMake `FetchContent`（首次构建需联网）。
 dot -Tsvg out/dfa.dot -o out/dfa.svg
 ```
 
+### 3.3 环境与脚本
+
+仓库根的 `.toolchain/`（不入库）是便携 MSYS2 工具链（gcc 16 + cmake + ninja + make + graphviz），无需系统安装或管理员权限。
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force   # 每个新会话一次，不改机器策略
+.\tools\check-env.ps1      # 自检：缺什么逐条列出（退出码 1）
+.\tools\build.ps1          # 配置 + 编译 + ctest + mc --selftest
+. .\tools\activate.ps1     # 手动敲 cmake / g++ / dot 时
+```
+
+约定：
+
+1. **生成器**：装了 Visual Studio 的机器用默认生成器（`cmake -B build`）；只有 GCC 的机器显式 `-G "MinGW Makefiles"`。Ninja 生成器在受限/沙箱会话中可能在 `Detecting CXX compiler ABI info` 处停住，与本项目无关。
+2. **执行策略**：Windows 默认禁止运行 `.ps1`，用上面的 `Set-ExecutionPolicy -Scope Process`（不改机器策略）。
+3. **文件编码**：含中文的 `.ps1` 存 UTF-8 with BOM；`.dot` / `.lex` / `.y` / `.cpp` 存无 BOM。
+
 ---
 
 ## 4. 目录结构
@@ -60,6 +78,8 @@ dot -Tsvg out/dfa.dot -o out/dfa.svg
 ```
 mini-c/
 ├─ CMakeLists.txt  .clang-format  .gitignore  README.md
+├─ .github/               # PR 模板
+├─ config/                # 团队统一配置模板（jev-guard）
 ├─ specs/                 # 输入：规则文件（唯一真源）
 │  ├─ mini-c.lex          #   词法规则（正规式）
 │  └─ mini-c.y            #   语法规则（CFG，含 [扩展] 标注）

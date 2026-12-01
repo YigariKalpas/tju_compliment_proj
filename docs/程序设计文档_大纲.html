@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>《程序设计文档》编写大纲（mini-C 编译器生成器）</title>
+<style>
+  :root{--ink:#1a1a1a;--line:#d8dde3;--accent:#14507a;--code-bg:#f5f7fa;--tbl-head:#eef3f7;--zebra:#fafbfc;}
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Hiragino Sans GB","Segoe UI",system-ui,sans-serif;font-size:10.6pt;line-height:1.66;}
+  .page{max-width:860px;margin:0 auto;padding:28px 34px 60px;}
+  h1{font-size:21pt;line-height:1.3;margin:.2em 0 .5em;padding-bottom:.35em;border-bottom:3px solid var(--accent);}
+  h2{font-size:14pt;margin:1.5em 0 .5em;padding:.25em 0 .25em .5em;border-left:5px solid var(--accent);background:linear-gradient(90deg,#f2f7fb,transparent);}
+  h3{font-size:12pt;margin:1.1em 0 .35em;color:#123f5e;}
+  p{margin:.45em 0 .55em;}
+  ul,ol{margin:.35em 0 .6em;padding-left:1.55em;}
+  li{margin:.16em 0;}
+  strong{color:#0d3d5c;}
+  a{color:var(--accent);text-decoration:none;border-bottom:1px dotted #9bbcd4;}
+  code{font-family:"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace;font-size:.885em;background:var(--code-bg);border:1px solid #e2e8ef;border-radius:3px;padding:.08em .32em;color:#0b3d5c;word-break:break-word;}
+  pre{background:#1f2933;color:#e6edf3;border-radius:6px;padding:11px 13px;overflow-x:auto;line-height:1.5;font-size:8.9pt;margin:.6em 0 .9em;page-break-inside:avoid;break-inside:avoid;}
+  pre code{background:none;border:0;padding:0;color:inherit;font-size:inherit;}
+  blockquote{margin:.7em 0;padding:.55em .9em;background:#fbf7ea;border-left:4px solid #d9b44a;color:#4a3f22;font-size:.96em;}
+  blockquote p{margin:.15em 0;}
+  table.tb{width:100%;border-collapse:collapse;margin:.65em 0 1em;font-size:9.3pt;}
+  table.tb th{background:var(--tbl-head);text-align:left;font-weight:600;color:#123f5e;border:1px solid var(--line);padding:5px 7px;vertical-align:top;}
+  table.tb td{border:1px solid var(--line);padding:5px 7px;vertical-align:top;line-height:1.5;}
+  table.tb tr:nth-child(even) td{background:var(--zebra);}
+  table.tb tr{page-break-inside:avoid;break-inside:avoid;}
+  hr{border:0;border-top:1px solid var(--line);margin:1.6em 0;}
+  h2,h3{page-break-after:avoid;break-after:avoid;}
+  @page{size:A4;margin:15mm 14mm 16mm;}
+  @media print{.page{max-width:none;padding:0;} pre{background:#f4f6f8;color:#1b2733;border:1px solid #dfe5ec;}}
+</style>
+</head>
+<body><div class="page">
+<h1 id="h0">《程序设计文档》编写大纲（mini-C 编译器生成器）</h1>
+<blockquote>
+<p><strong>本文档是什么</strong>：课程要求提交的《程序设计文档》（Word 或 PDF）的<strong>编写大纲</strong>——给出章节骨架、每节的写作要点、必附证据与数据位、页数节奏，以及答辩 PPT 的页序。
+<strong>本文档不是什么</strong>：不是正文。正文按本大纲填，凡标 <code>【TBD】</code> 的由团队补真实数据（姓名、仓库链接、实测数字、截图）。
+<strong>与其余文档的分工</strong>：<code>文档要求与目标产出分析.md</code> 讲&quot;凭什么给分&quot;，<code>mini-C编译器_技术栈与算法文档.md</code> 讲算法细节（可直接裁剪进第 3 章），本文档只讲&quot;怎么排布、每节放什么&quot;。</p>
+</blockquote>
+<hr>
+<h2 id="h9">0. 写作口径（本次选型已定，全篇统一）</h2>
+<h3 id="h12">0.1 已定决策与依据</h3>
+<table class="tb">
+<thead>
+<tr>
+<th>决策点</th>
+<th>选定</th>
+<th>依据（写进文档时用这段口吻）</th>
+<th>连带影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>技术栈</td>
+<td><strong>C++17 + CMake + GoogleTest + Graphviz</strong></td>
+<td>产物是可执行文件，符合&quot;编译器&quot;定位；表驱动与位图实现贴近教材；与课程考核点（自动机/项集）直接对应</td>
+<td>第 4 章要有&quot;生成器如何把表写成 C++ 源码&quot;的实现说明</td>
+</tr>
+<tr>
+<td>语法分析器生成器</td>
+<td><strong>LALR(1) 主力</strong>（LR(0) 项集族 → 同 core 合并）</td>
+<td>PDF 附录文法天然左递归、表达式分层无歧义，LR 可直接用；与 yacc/bison 同款算法，答辩好讲</td>
+<td>不需&quot;左递归消除/左公因子&quot;章节，改为&quot;冲突诊断与消解策略&quot;</td>
+</tr>
+<tr>
+<td>中间代码</td>
+<td><strong>只做 TAC（四元式）</strong></td>
+<td>PDF 给两条路线任选；TAC 更能体现&quot;三地址码 + 回填&quot;的课程原理，且可自写解释器闭环验证</td>
+<td>&quot;优化与机器码生成&quot;按 PDF 属<strong>可选</strong>，本文档如实声明未做，不写实现</td>
+</tr>
+<tr>
+<td>可视化</td>
+<td><strong>Graphviz（DOT → SVG/PNG）</strong></td>
+<td>半天量级、可打印进文档与 PPT；满足 PDF&quot;AST 可视化&quot;要求</td>
+<td>第 4 章写 DOT 导出；Web 交互版列&quot;后续工作&quot;</td>
+</tr>
+<tr>
+<td>文法扩展</td>
+<td><strong>一元负号 <code>-</code>、逻辑与 <code>&amp;&amp;</code>、逻辑或 <code>||</code></strong></td>
+<td>让条件表达自然、让&quot;短路求值 + 回填&quot;这一核心算法有真实演示场景；改动集中在优先级分层，不破坏 LALR 表</td>
+<td>第 3 章要有一节&quot;扩展设计 + 与 PDF 原文法的差异表&quot;；测试要多一组短路用例</td>
+</tr>
+</tbody>
+</table>
+<h3 id="h119">0.2 用词与编号规范（全篇统一，评审第一眼就看到）</h3>
+<ul>
+<li><strong>图表编号</strong>：图 <code>图 3-2</code>、表 <code>表 3-2</code>，按章连续；每图/表下方一行说明（&quot;图 3-2 子集构造示例：RE <code>a(b|c)*</code> 的 DFA，共 4 个状态&quot;）。</li>
+<li><strong>代码片段</strong>：可运行片段 ≤ 40 行，用等宽字体 + 行号，标注文件路径与函数名；<strong>不贴整文件</strong>。</li>
+<li><strong>错误码</strong>：<code>E1xxx</code> 词法、<code>E2xxx</code> 语义、<code>E3xxx</code> 语法、<code>W2xxx</code> 警告；附录 C 给全量表，正文出现时带码。</li>
+<li><strong>数据口径</strong>：所有&quot;更快/更小&quot;必须给绝对数字（状态数、表项数、ms、行数），禁止只用&quot;显著提升&quot;。</li>
+<li><strong>时态</strong>：设计章用&quot;本系统采用…&quot;，实现章用&quot;实现了…&quot;，测试章用&quot;实测…&quot;；不写&quot;我们打算&quot;。</li>
+<li><strong>术语</strong>：首次出现给中英（如&quot;活前缀 viable prefix&quot;），附录 A 统一。</li>
+</ul>
+<h3 id="h154">0.3 选型对排期的影响（只做 TAC + Graphviz）</h3>
+<table class="tb">
+<thead>
+<tr>
+<th>原排期</th>
+<th>改为</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D16 支持 <code>--dump-table</code> / <code>--ir=llvm</code></td>
+<td>D16：<code>--dump-table</code> + <strong>TAC 解释器</strong>（能执行四元式）</td>
+<td>没有 LLVM 后端，就需要自己的执行验证闭环</td>
+</tr>
+<tr>
+<td>D17 LLVM IR 发射 + <code>lli</code></td>
+<td>D17：<strong>TAC 局部优化</strong>（常量折叠/CSE/DCE）+ 优化前后指令数对比</td>
+<td>把&quot;优化&quot;做成可量化加分，成本约 1 天</td>
+</tr>
+<tr>
+<td>D18 <code>opt</code> 前后对比数据</td>
+<td>D18：<strong>六张图定稿</strong>（NFA/DFA/最小/项集/AST/TAC）+ 覆盖率报告</td>
+<td>Graphviz 方案下出图是主线工作，留足时间</td>
+</tr>
+</tbody>
+</table>
+<h3 id="h212">0.4 篇幅与节奏建议</h3>
+<table class="tb">
+<thead>
+<tr>
+<th>章</th>
+<th>建议页数</th>
+<th>写作时点（里程碑当天写，不过夜）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 概述</td>
+<td>2–3</td>
+<td>D7</td>
+</tr>
+<tr>
+<td>2 概要设计</td>
+<td>4–5</td>
+<td>D14</td>
+</tr>
+<tr>
+<td>3 详细设计与算法</td>
+<td>9–11</td>
+<td>D7 写词法节、D11 写 LALR 节、D17 写 TAC 节</td>
+</tr>
+<tr>
+<td>4 系统实现</td>
+<td>5–6</td>
+<td>D14 起，随代码</td>
+</tr>
+<tr>
+<td>5 系统测试</td>
+<td>4–5</td>
+<td>D18</td>
+</tr>
+<tr>
+<td>6 过程管理</td>
+<td>4–5</td>
+<td>每周五补一次截图</td>
+</tr>
+<tr>
+<td>7 GenAI</td>
+<td>1</td>
+<td>D20</td>
+</tr>
+<tr>
+<td>8 限制与总结</td>
+<td>1–2</td>
+<td>D20</td>
+</tr>
+<tr>
+<td>附录 A–E</td>
+<td>3–4</td>
+<td>D19–D20</td>
+</tr>
+<tr>
+<td><strong>合计</strong></td>
+<td><strong>约 33–42 页</strong></td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="h343">1. 章节骨架总览</h2>
+<table class="tb">
+<thead>
+<tr>
+<th>章</th>
+<th>目标结论（评审读完必须相信的一句）</th>
+<th>必附图表</th>
+<th>负责人</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 项目概述</td>
+<td>&quot;他们做的是<strong>生成器</strong>，不是手写分析器；范围清楚&quot;</td>
+<td>图 1-1 流水线；表 1-1 关键指标；表 1-2 环境</td>
+<td>A</td>
+</tr>
+<tr>
+<td>2 概要设计</td>
+<td>&quot;模块边界与数据契约固定，四人可并行&quot;</td>
+<td>图 2-1 架构；表 2-1 模块；表 2-2 契约；表 2-3 设计决策</td>
+<td>D</td>
+</tr>
+<tr>
+<td>3 详细设计与算法</td>
+<td>&quot;核心算法是自己实现的，冲突有策略&quot;</td>
+<td>图 3-1…3-6；表 3-1…3-10</td>
+<td>A、B、C</td>
+</tr>
+<tr>
+<td>4 系统实现</td>
+<td>&quot;关键路径手写、可讲解、可调试&quot;</td>
+<td>表 4-1 代码结构；代码片段 4-1…4-5</td>
+<td>A、B、C</td>
+</tr>
+<tr>
+<td>5 系统测试</td>
+<td>&quot;正确性有差分背书，错误路径也测了&quot;</td>
+<td>表 5-1…5-4；图 5-1 覆盖率</td>
+<td>D</td>
+</tr>
+<tr>
+<td>6 过程管理</td>
+<td>&quot;分工真实、迭代连续&quot;</td>
+<td>图 6-1…6-5；表 6-1…6-5</td>
+<td>D</td>
+</tr>
+<tr>
+<td>7 GenAI</td>
+<td>&quot;AI 只做辅助&quot;</td>
+<td>表 7-1</td>
+<td>全员</td>
+</tr>
+<tr>
+<td>8 限制与总结</td>
+<td>&quot;知道边界，也想好了下一步&quot;</td>
+<td>表 8-1</td>
+<td>A</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="h479">2. 逐章大纲</h2>
+<h3 id="h482">第 1 章 项目概述与整体方案（2–3 页）</h3>
+<ul>
+<li>
+<p><strong>1.1 任务与目标</strong>（300 字）：一句话定义&quot;编译器生成器&quot;；输入＝正规文法＋CFG，输出＝词法/语法分析器；再说明 mini-C 只涉及单文件、<code>int</code>、五类语句。</p>
+</li>
+<li>
+<p><strong>1.2 交付范围</strong>：做（词法生成器、LALR 语法生成器、语义检查、TAC 生成、DOT 可视化、TAC 解释器）；<strong>不做</strong>（LLVM 后端与机器码、全局优化、Web 交互可视化）——一句&quot;未选择 PDF 的可选路线及原因&quot;，避免被当成漏做。</p>
+</li>
+<li>
+<p><strong>1.3 技术路线</strong>：图 1-1 流水线（三条链并列：<code>RE→NFA→DFA→min→扫描器</code>、<code>CFG→项集→LALR 表→驱动器</code>、<code>AST→TAC</code>）。</p>
+</li>
+<li>
+<p><strong>1.4 关键指标</strong>（表 1-1，<code>【TBD】</code> 处填实测）：</p>
+<table class="tb">
+<thead>
+<tr>
+<th>指标</th>
+<th>值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>mini-C 词法规则条数 / NFA 状态数 / DFA 状态数 / 最小化后</td>
+<td>【TBD】/【TBD】/【TBD】/【TBD】</td>
+</tr>
+<tr>
+<td>文法产生式数 / LALR 状态数 / ACTION+GOTO 表项数</td>
+<td>【TBD】/【TBD】/【TBD】</td>
+</tr>
+<tr>
+<td>编译 1000 行源程序耗时 / 峰值内存 / 构建耗时</td>
+<td>【TBD】/【TBD】/【TBD】</td>
+</tr>
+</tbody>
+</table>
+</li>
+<li>
+<p><strong>1.5 开发与运行环境</strong>（表 1-2）：OS 版本、编译器（g++/clang++ 版本）、CMake 版本、Graphviz 版本、依赖（仅标准库 + GoogleTest）、仓库与 commit <code>【TBD】</code>。</p>
+</li>
+<li>
+<p><strong>1.6 术语与约定</strong>：指向附录 A；说明错误码前缀规则。</p>
+</li>
+</ul>
+<h3 id="h555">第 2 章 系统设计（概要）（4–5 页）</h3>
+<ul>
+<li><strong>2.1 总体架构</strong>：图 2-1。必须画出三态区分——<strong>生成器（开发期运行）/ 生成物（使用期运行）/ 驱动（串起流水线）</strong>；配一段 200 字说明&quot;为什么元程序比手写 if-else 更符合任务要求&quot;。</li>
+<li><strong>2.2 模块划分</strong>（表 2-1）：列&quot;模块 / 职责 / 输入 / 输出 / 主要文件 / 负责人&quot;。至少要覆盖：<code>re 解析</code>、<code>Thompson</code>、<code>subset</code>、<code>minimize</code>、<code>lexcodegen</code>、<code>cfgrammar</code>、<code>lr0-items</code>、<code>lalr</code>、<code>tablegen</code>、<code>lr-driver</code>、<code>ast</code>、<code>sema</code>、<code>tac</code>、<code>dot</code>、<code>cli</code>。</li>
+<li><strong>2.3 数据契约</strong>（表 2-2）：<code>Token{type,lexeme,line,col}</code>、<code>AstNode{kind,line,col,children}</code>、<code>Diagnostic{level,code,msg,line,col}</code>、<code>Quad{op,a1,a2,res}</code>。要点：<strong>契约在 D1 冻结</strong>，四人按它并行；变更需当日同步三处。</li>
+<li><strong>2.4 目录结构</strong>：一段代码块 + 一句&quot;生成器与生成物分目录，仓库里同时提交生成物以便审阅&quot;。</li>
+<li><strong>2.5 构建与运行</strong>：三条命令（构建 / 生成分析器 / 编译示例），贴真实输出 <code>【TBD】</code>。</li>
+<li><strong>2.6 设计决策记录</strong>（表 2-3，ADR 风格 4–5 条）：LALR 而非 LL（左递归直接可用、表小）、TAC 而非 LLVM IR（课程原理 + 可解释执行）、表驱动而非直接编码（表可压缩、可导出对照）、Graphviz 而非 Web（成本）、自写 TAC 解释器而非 <code>lli</code>（无外部依赖）。每条三段：<strong>决策 / 备选 / 代价</strong>。</li>
+</ul>
+<h3 id="h590">第 3 章 详细设计与算法（9–11 页，全篇最重）</h3>
+<ul>
+<li>
+<p><strong>3.1 规则文件格式</strong>：<code>specs/mini-c.lex</code> 片段（10 行）＋&quot;为何以正规式而非右线性文法作为输入&quot;（内部三行转 NFA）。</p>
+</li>
+<li>
+<p><strong>3.2 Thompson 构造</strong>：五条构造规则的图示（图 3-1）；状态数上界 <code>2|r|</code>；<code>Fragment{start,accept}</code> 的数据结构 3 行。</p>
+</li>
+<li>
+<p><strong>3.3 子集构造</strong>：<code>ε-closure</code>/<code>move</code> 伪代码；位集 + 哈希去重的做法；图 3-2 给一个 3 状态的实例；最坏 <code>2^n</code> 的说明一句。</p>
+</li>
+<li>
+<p><strong>3.4 字母表压缩</strong>：字符等价类把 Σ 从 256 降到 <code>【TBD】</code>（表 3-1 列 <code>字符类 / 代表字符 / 覆盖字符</code>）；一句&quot;表内存与前缀速度双赢&quot;。</p>
+</li>
+<li>
+<p><strong>3.5 DFA 最小化</strong>：划分细化伪代码（含不可达状态删除）；表 3-2 前后状态数；图 3-3 最小化前后对照；一句&quot;等价 = Myhill–Nerode 不可区分&quot;。</p>
+</li>
+<li>
+<p><strong>3.6 扫描器生成</strong>：表驱动结构 + <strong>最长匹配回退</strong>的 8 行关键代码；表 3-3 边界用例（<code>&lt;=</code> vs <code>&lt;</code>、<code>==</code> vs <code>=</code>、<code>intx</code>、<code>if1</code>、<code>0x</code>）。</p>
+</li>
+<li>
+<p><strong>3.7 词法错误处理</strong>：表 3-4（错误码 / 触发 / 恢复动作 / 是否继续）。</p>
+</li>
+<li>
+<p><strong>3.8 文法与预处理</strong>：说明&quot;LALR 直接吃原文法&quot;，只做三件事——不可达符号检查、LALR 冲突统计、悬空 else 冲突的<strong>显式消解</strong>（见 3.11）。</p>
+</li>
+<li>
+<p><strong>3.9 LR(0) 项集族</strong>：<code>closure</code>/<code>goto</code> 伪代码；图 3-4 状态图（截自 DOT 输出，标注 2–3 个核心状态的项目内容）；状态数 <code>【TBD】</code>。</p>
+</li>
+<li>
+<p><strong>3.10 LALR(1) 合并</strong>：同 core 状态哈希合并 + 展望符求并；一句&quot;合并可能引入归约-归约冲突，必须检测并报错，不猜&quot;（可给教材反例 <code>S→aAd | bBd | aBe | bAe</code> 作单测）。</p>
+</li>
+<li>
+<p><strong>3.11 表构造与冲突消解</strong>（表 3-5，全篇最关键的一张表）：</p>
+<table class="tb">
+<thead>
+<tr>
+<th>冲突</th>
+<th>位置</th>
+<th>消解</th>
+<th>依据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>移进-归约</td>
+<td><code>else</code>（悬空 if）</td>
+<td><strong>移进优先</strong></td>
+<td>PDF 备注 (3)：else 就近匹配</td>
+</tr>
+<tr>
+<td>归约-归约</td>
+<td>理论可能出现</td>
+<td><strong>报错并退出</strong>，给状态号与两条产生式</td>
+<td>静默猜会改变语义</td>
+</tr>
+<tr>
+<td>—（无冲突）</td>
+<td>表达式分层、<code>&amp;&amp;</code>/<code>||</code> 新增层</td>
+<td>靠优先级分层本身消除</td>
+<td>文法设计而非消解策略</td>
+</tr>
+</tbody>
+</table>
+<p>再补：表规模（<code>状态数 × 终结符数</code>）、表压缩&quot;未做&quot;的说明（一句，留作后续）。</p>
+</li>
+<li>
+<p><strong>3.12 语法错误恢复</strong>：错误表项 + 同步集丢弃 + 上限 N；给一次运行报 3 个错的实例 <code>【TBD 截图】</code>。</p>
+</li>
+<li>
+<p><strong>3.13 AST 设计</strong>：图 3-5 节点分类（Expr: Num/Var/Binary/Unary；Stmt: VarDecl/Assign/If/While/Read/Write/Block）；表 3-6 产生式 → 语义动作（≥8 行示例）；强调&quot;AST 不含文法变换痕迹、每节点带行列&quot;。</p>
+</li>
+<li>
+<p><strong>3.14 语义检查</strong>：符号表结构 4 行；表 3-7（检查项 / 级别 / 错误码 / 例）。</p>
+</li>
+<li>
+<p><strong>3.15 TAC 生成</strong>：表 3-8 四元式指令集（约 14 条）；表达式翻译三行函数；控制流&quot;标号法&quot;（if/while 各一段）；<strong>回填</strong>：<code>makelist/merge/backpatch</code> 伪代码 + 用 <code>&amp;&amp;</code>/<code>||</code> 短路举例（这是扩展的意义所在）。</p>
+</li>
+<li>
+<p><strong>3.16 扩展设计</strong>：优先级分层表（<code>|| &lt; &amp;&amp; &lt; 关系 &lt; 加减 &lt; 乘除 &lt; 一元负号 &lt; 因子</code>）；表 3-9 <strong>与 PDF 原文法的差异</strong>（新增 3 条：<code>Unary → - Unary</code>、<code>LogicalAnd</code>、<code>LogicalOr</code>；并声明仍不支持 <code>!</code>、数组、函数、字符串）；一句&quot;扩展不引入 LALR 冲突&quot;并给出证据（表项数不变/冲突数 0）。</p>
+</li>
+<li>
+<p><strong>3.17 复杂度小结</strong>（表 3-10）：扫描 O(n)、建表、TAC 生成 O(AST)、解释执行 O(四元式数)。</p>
+</li>
+</ul>
+<h3 id="h745">第 4 章 系统实现（5–6 页）</h3>
+<ul>
+<li><strong>4.1 代码结构与规模</strong>（表 4-1）：文件 / 行数 / 职责 / 作者。总行数 <code>【TBD】</code>。</li>
+<li><strong>4.2 关键代码 1</strong>：位图 <code>BitSet</code>（<code>uint64_t[8]</code>）+ <code>unordered_map&lt;bitset,int&gt;</code> 做状态去重（≤ 30 行）。</li>
+<li><strong>4.3 关键代码 2</strong>：<code>closure</code> 的增量构造（工作栈 + 已访问集合，避免重复展开）。</li>
+<li><strong>4.4 关键代码 3</strong>：LR 驱动器（状态栈 + 值栈 + 归约时执行语义动作取 <code>|β|</code> 个子节点）。</li>
+<li><strong>4.5 关键代码 4</strong>：回填 <code>backpatch</code> 与链的 <code>merge</code>。</li>
+<li><strong>4.6 生成器如何&quot;生成&quot;分析器</strong>：模板字符串 + 表转 C++ 数组字面量 + 转义；给 10 行生成片段与生成的产物片段对照。</li>
+<li><strong>4.7 CLI 与调试开关</strong>：<code>--dump-tokens/--dump-ast/--dump-nfa/--dump-dfa/--dump-min/--dump-lr0/--dump-table/--dump-tac/--dump-cfg</code>，一条命令截屏 <code>【TBD】</code>。</li>
+<li><strong>4.8 DOT 导出</strong>：节点/边命名、中文标签字体设置（<code>fontname=&quot;Microsoft YaHei&quot;</code>）、<code>dot -Tsvg</code> 命令。</li>
+<li><strong>4.9 实现取舍</strong>：可读性优先（如未做表压缩）、已知性能瓶颈一句。</li>
+</ul>
+<h3 id="h795">第 5 章 系统测试（4–5 页）</h3>
+<ul>
+<li><strong>5.1 策略与环境</strong>（表 5-1）：层级 / 数量 / 工具 / 通过标准。</li>
+<li><strong>5.2 算法级单测</strong>：Thompson（状态数上界）、子集构造（语言一致）、最小化（前后等价 + 两状态可区分）、LALR 项集（与手工推演对照）、表构造（冲突数 0）、回填（目标地址正确）。</li>
+<li><strong>5.3 生成器自测</strong>：随机串差分——同一条 RE 分别用自研 DFA 与 <code>std::regex</code> 判定，≥ 200 条/规则；最小化最小性用&quot;每对状态找区分串&quot;验证。<strong>这是本文档最有说服力的一节</strong>。</li>
+<li><strong>5.4 组件测试</strong>：黄金文件 20+（<code>tests/cases/*.mc</code> → <code>*.tokens/*.ast/*.tac</code>）。</li>
+<li><strong>5.5 错误路径</strong>（表 5-2）：用例 / 期望错误码 / 期望行号 / 是否继续解析；≥ 15 条。</li>
+<li><strong>5.6 端到端与差分</strong>：TAC 解释器执行 <code>demo.mc</code> 结果 vs 期望（输入 10 → <code>-55</code>；输入 200 → <code>20100</code>）；与 gcc 对照等价程序 ≥ 5 例。</li>
+<li><strong>5.7 覆盖与性能</strong>（表 5-3 + 图 5-1）：行覆盖 ≥ 80%、<code>【TBD】</code>；耗时/内存对预算。</li>
+<li><strong>5.8 缺陷记录</strong>（表 5-4）：≥ 5 条&quot;现象 → 根因 → 修复 → 回归用例&quot;，体现真实开发（如&quot;忘记回退导致 <code>&lt;=</code> 被切碎&quot;）。</li>
+</ul>
+<h3 id="h840">第 6 章 团队协作与过程管理（4–5 页）</h3>
+<ul>
+<li><strong>6.1 分工</strong>（表 6-1，RACI）：A 词法 / B 语法（LALR）/ C 语义与 TAC / D 驱动·图形·测试·文档；写清&quot;每人独立模块 + 交叉 review&quot;。</li>
+<li><strong>6.2 里程碑与节奏</strong>（图 6-1 甘特或里程碑表）：M0 契约冻结 / M1 词法可交付 / M2 前端可交付 / M3 功能冻结 / 提交。</li>
+<li><strong>6.3 仓库与分支</strong>：<code>main</code> 保护 + <code>feat/*</code>；Conventional Commits 示例三条。</li>
+<li><strong>6.4 贡献者统计</strong>（图 6-2 + 表 6-2）：账号 ↔ 真实姓名 ↔ 负责模块，一句&quot;四人均有连续提交&quot;。</li>
+<li><strong>6.5 Commit 历史</strong>（图 6-3 + 表 6-3）：代表性 commit 6–8 条（时间/说明/影响模块）+ 每人 additions/deletions。</li>
+<li><strong>6.6 Issue 与看板</strong>（图 6-4）：To Do/Doing/Done 三列，每 Issue 带验收标准。</li>
+<li><strong>6.7 PR 评审</strong>（图 6-5 + 表 6-4）：≥ 4 个已合并 PR，展示&quot;评审意见 → 修改 → 合并&quot;。</li>
+<li><strong>6.8 复盘</strong>（表 6-5）：里程碑是否按期、偏差原因、改进动作。</li>
+</ul>
+<h3 id="h885">第 7 章 GenAI 使用情况（1 页）</h3>
+<ul>
+<li><strong>7.1 工具</strong>：名称/版本/访问方式 <code>【TBD】</code>。</li>
+<li><strong>7.2 用途与边界</strong>（表 7-1）：任务 / 是否使用 / 使用方式 / 审查方式。明确写&quot;<strong>未使用</strong>：Thompson、子集构造、最小化、项集族与 LALR 合并、回填、语义动作——由成员独立实现&quot;。</li>
+<li><strong>7.3 声明</strong>：组员署名 + 日期 <code>【TBD】</code>。</li>
+</ul>
+<h3 id="h905">第 8 章 限制、后续工作与总结（1–2 页）</h3>
+<ul>
+<li><strong>8.1 与 PDF 原文法的差异</strong>（表 8-1）：扩展 3 项（一元负号、<code>&amp;&amp;</code>、<code>||</code>）；限制（无 <code>!</code>、数组、函数、字符串、块作用域、多文件）。</li>
+<li><strong>8.2 未实现的可选项</strong>：LLVM IR 后端与机器码、全局优化（数据流）、Web 交互可视化、表压缩——每条一句&quot;为什么这次不做 + 代价估计&quot;。</li>
+<li><strong>8.3 后续路线</strong>：P1（错误恢复增强、冲突反例串）/ P2（LLVM 后端、表压缩）/ P3（在线 Demo）。</li>
+<li><strong>8.4 总结</strong>：3–5 句，写&quot;学到了什么&quot;而不是&quot;做完了什么&quot;。</li>
+</ul>
+<h3 id="h930">附录（3–4 页）</h3>
+<ul>
+<li><strong>A 术语表</strong>（中英对照，≥ 18 条）。</li>
+<li><strong>B 规则文件全文</strong>：<code>mini-c.lex</code> + <code>mini-c.y</code>（含扩展产生式，标注 <code>[扩展]</code>）。</li>
+<li><strong>C 错误码全表</strong>：码 / 级别 / 触发条件 / 恢复方式（≥ 15 条）。</li>
+<li><strong>D 图表索引</strong>：全部图/表编号 + 页码（定稿后自动生成）。</li>
+<li><strong>E 参考资料</strong>：龙书章节号、LALR 论文、Graphviz 文档、LLVM LangRef（仅引用未使用者注明）。</li>
+</ul>
+<hr>
+<h2 id="h961">3. 图表清单（一次性排好，按此产出，避免最后翻仓库找图）</h2>
+<table class="tb">
+<thead>
+<tr>
+<th>编号</th>
+<th>内容</th>
+<th>产出方式</th>
+<th>负责人</th>
+<th>时点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>图 1-1</td>
+<td>三条流水线总览</td>
+<td>draw.io / DOT</td>
+<td>D</td>
+<td>D7</td>
+</tr>
+<tr>
+<td>图 2-1</td>
+<td>架构与三态（生成器/生成物/驱动）</td>
+<td>draw.io</td>
+<td>D</td>
+<td>D7</td>
+</tr>
+<tr>
+<td>图 3-1</td>
+<td>Thompson 五种构造片段</td>
+<td>DOT 或手绘</td>
+<td>A</td>
+<td>D6</td>
+</tr>
+<tr>
+<td>图 3-2</td>
+<td>子集构造实例（RE→DFA）</td>
+<td>DOT</td>
+<td>A</td>
+<td>D6</td>
+</tr>
+<tr>
+<td>图 3-3</td>
+<td>最小化前后对照</td>
+<td>DOT 双子图</td>
+<td>A</td>
+<td>D6</td>
+</tr>
+<tr>
+<td>图 3-4</td>
+<td>LR(0)/LALR 状态图（全图，可缩小）</td>
+<td>DOT</td>
+<td>B</td>
+<td>D11</td>
+</tr>
+<tr>
+<td>图 3-5</td>
+<td>AST 节点分类或示例树</td>
+<td>DOT</td>
+<td>B</td>
+<td>D11</td>
+</tr>
+<tr>
+<td>图 5-1</td>
+<td>覆盖率报告截图</td>
+<td>llvm-cov</td>
+<td>D</td>
+<td>D18</td>
+</tr>
+<tr>
+<td>图 6-1</td>
+<td>里程碑甘特</td>
+<td>表格截图</td>
+<td>D</td>
+<td>D19</td>
+</tr>
+<tr>
+<td>图 6-2…6-5</td>
+<td>Contributors / Commits / Issues / PR</td>
+<td>平台截图</td>
+<td>D</td>
+<td>每周五</td>
+</tr>
+<tr>
+<td>表 1-1/1-2</td>
+<td>关键指标、环境</td>
+<td>实测填入</td>
+<td>A/D</td>
+<td>D7</td>
+</tr>
+<tr>
+<td>表 2-1…2-3</td>
+<td>模块、契约、设计决策</td>
+<td>手写</td>
+<td>D</td>
+<td>D14</td>
+</tr>
+<tr>
+<td>表 3-1…3-10</td>
+<td>压缩、最小化、边界、错误码、冲突策略、动作映射、检查项、指令集、差异、复杂度</td>
+<td>手写 + 实测</td>
+<td>A/B/C</td>
+<td>随章</td>
+</tr>
+<tr>
+<td>表 4-1</td>
+<td>代码结构规模</td>
+<td><code>cloc</code></td>
+<td>D</td>
+<td>D18</td>
+</tr>
+<tr>
+<td>表 5-1…5-4</td>
+<td>测试层级、错误用例、覆盖性能、缺陷</td>
+<td>测试脚本</td>
+<td>D</td>
+<td>D18</td>
+</tr>
+<tr>
+<td>表 6-1…6-5</td>
+<td>RACI、账号映射、commit、PR、复盘</td>
+<td>手写</td>
+<td>D</td>
+<td>每周</td>
+</tr>
+<tr>
+<td>表 7-1</td>
+<td>GenAI 用途</td>
+<td>手写</td>
+<td>全员</td>
+<td>D20</td>
+</tr>
+<tr>
+<td>表 8-1</td>
+<td>差异与限制</td>
+<td>手写</td>
+<td>A</td>
+<td>D19</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="h1294">4. 待你/团队补的占位项（<code>【TBD】</code> 汇总）</h2>
+<table class="tb">
+<thead>
+<tr>
+<th>类别</th>
+<th>具体项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>元信息</td>
+<td>课程/班级/组号、成员姓名学号、指导教师、日期、仓库链接（教师可访问）</td>
+</tr>
+<tr>
+<td>实测数据</td>
+<td>状态数（NFA/DFA/最小化/LALR）、表项数、编译耗时、内存、覆盖率、代码行数、优化前后指令数</td>
+</tr>
+<tr>
+<td>截图</td>
+<td>五类语句运行结果、一次报 3 错、<code>--dump-*</code> 输出、四类过程管理截图、覆盖率报告</td>
+</tr>
+<tr>
+<td>环境</td>
+<td>OS/编译器/CMake/Graphviz 版本、commit hash</td>
+</tr>
+<tr>
+<td>声明</td>
+<td>GenAI 工具清单与审查方式、组员签名</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="h1352">5. 答辩 PPT 大纲（10 分钟演讲，15 页以内）</h2>
+<table class="tb">
+<thead>
+<tr>
+<th>页</th>
+<th>内容</th>
+<th>时长</th>
+<th>屏幕动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>标题：mini-C 编译器生成器；一行结论&quot;规则进，分析器出&quot;</td>
+<td>15s</td>
+<td>—</td>
+</tr>
+<tr>
+<td>2</td>
+<td>五类语句 + 三件交付物</td>
+<td>20s</td>
+<td>概览图</td>
+</tr>
+<tr>
+<td>3</td>
+<td>架构：生成器 / 生成物 / 驱动</td>
+<td>20s</td>
+<td>图 2-1</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>词法演示</strong>：<code>.lex</code> → NFA 图 → DFA 图</td>
+<td>90s</td>
+<td>现场跑 <code>--dump-nfa/--dump-dfa</code> 打开 SVG</td>
+</tr>
+<tr>
+<td>5</td>
+<td>词法数据：状态数 57→21→12，边界用例 <code>&lt;=</code>/<code>intx</code></td>
+<td>30s</td>
+<td>表 3-2/3-3</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>语法演示</strong>：项集族状态图 + 冲突报告（else 移进优先、RR 报错）</td>
+<td>90s</td>
+<td>图 3-4 + 终端</td>
+</tr>
+<tr>
+<td>7</td>
+<td>AST 图（demo.mc 全树）</td>
+<td>40s</td>
+<td>SVG 放大</td>
+</tr>
+<tr>
+<td>8</td>
+<td>语义与错误恢复：一次报 3 条（码 + 行号）</td>
+<td>40s</td>
+<td>终端</td>
+</tr>
+<tr>
+<td>9</td>
+<td><strong>TAC + 回填</strong>：<code>&amp;&amp;</code>/<code>||</code> 短路的三地址码</td>
+<td>70s</td>
+<td><code>--dump-tac</code></td>
+</tr>
+<tr>
+<td>10</td>
+<td>扩展：一元负号与逻辑运算；与原文法差异</td>
+<td>30s</td>
+<td>表 8-1</td>
+</tr>
+<tr>
+<td>11</td>
+<td>测试数据：单测/黄金/错误/差分 + 覆盖率</td>
+<td>40s</td>
+<td>表 5-1、图 5-1</td>
+</tr>
+<tr>
+<td>12</td>
+<td>过程管理：四张截图</td>
+<td>60s</td>
+<td>图 6-2…6-5</td>
+</tr>
+<tr>
+<td>13</td>
+<td>GenAI 使用边界 + 不足与后续</td>
+<td>40s</td>
+<td>表 7-1、8-1</td>
+</tr>
+<tr>
+<td>14</td>
+<td>收尾一句话 + Q&amp;A</td>
+<td>15s</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>合计约 9.5 分钟，留 30s 缓冲给&quot;现场卡一下&quot;。
+<strong>保底预案</strong>：第 4/6/9 页各准备一段 20 秒录屏；PPT 里同时存静态截图，现场不敢敲命令也能讲。</p>
+</blockquote>
+<hr>
+<h2 id="h1577">6. 三条自检（写完每章过一遍）</h2>
+<ol>
+<li><strong>结论句先行</strong>：每节第一句是&quot;结论&quot;，后面的图表都是证据；评审点开任意一页都能读到&quot;所以然&quot;。</li>
+<li><strong>数字说话</strong>：只要出现&quot;优化/更快/更小/更清晰&quot;，旁边必须有数字或状态数。</li>
+<li><strong>可追溯</strong>：任何一句&quot;支持 X&quot;都能在附录 C 的错误码表或第 5 章用例表里找到对应行。</li>
+</ol>
+
+</div></body></html>
