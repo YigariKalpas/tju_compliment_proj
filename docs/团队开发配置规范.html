@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Jev 安全阀门 · 团队开发配置规范</title>
+<style>
+  :root{--ink:#1a1a1a;--line:#d8dde3;--accent:#14507a;--code-bg:#f5f7fa;--tbl-head:#eef3f7;--zebra:#fafbfc;}
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Hiragino Sans GB","Segoe UI",system-ui,sans-serif;font-size:10.6pt;line-height:1.66;}
+  .page{max-width:860px;margin:0 auto;padding:28px 34px 60px;}
+  h1{font-size:21pt;line-height:1.3;margin:.2em 0 .5em;padding-bottom:.35em;border-bottom:3px solid var(--accent);}
+  h2{font-size:14pt;margin:1.5em 0 .5em;padding:.25em 0 .25em .5em;border-left:5px solid var(--accent);background:linear-gradient(90deg,#f2f7fb,transparent);}
+  h3{font-size:12pt;margin:1.1em 0 .35em;color:#123f5e;}
+  p{margin:.45em 0 .55em;}
+  ul,ol{margin:.35em 0 .6em;padding-left:1.55em;}
+  li{margin:.16em 0;}
+  strong{color:#0d3d5c;}
+  a{color:var(--accent);text-decoration:none;border-bottom:1px dotted #9bbcd4;}
+  code{font-family:"Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace;font-size:.885em;background:var(--code-bg);border:1px solid #e2e8ef;border-radius:3px;padding:.08em .32em;color:#0b3d5c;word-break:break-word;}
+  pre{background:#1f2933;color:#e6edf3;border-radius:6px;padding:11px 13px;overflow-x:auto;line-height:1.5;font-size:8.9pt;margin:.6em 0 .9em;page-break-inside:avoid;break-inside:avoid;}
+  pre code{background:none;border:0;padding:0;color:inherit;font-size:inherit;}
+  blockquote{margin:.7em 0;padding:.55em .9em;background:#fbf7ea;border-left:4px solid #d9b44a;color:#4a3f22;font-size:.96em;}
+  blockquote p{margin:.15em 0;}
+  table.tb{width:100%;border-collapse:collapse;margin:.65em 0 1em;font-size:9.3pt;}
+  table.tb th{background:var(--tbl-head);text-align:left;font-weight:600;color:#123f5e;border:1px solid var(--line);padding:5px 7px;vertical-align:top;}
+  table.tb td{border:1px solid var(--line);padding:5px 7px;vertical-align:top;line-height:1.5;}
+  table.tb tr:nth-child(even) td{background:var(--zebra);}
+  table.tb tr{page-break-inside:avoid;break-inside:avoid;}
+  hr{border:0;border-top:1px solid var(--line);margin:1.6em 0;}
+  h2,h3{page-break-after:avoid;break-after:avoid;}
+  @page{size:A4;margin:15mm 14mm 16mm;}
+  @media print{.page{max-width:none;padding:0;} pre{background:#f4f6f8;color:#1b2733;border:1px solid #dfe5ec;}}
+</style>
+</head>
+<body><div class="page">
+<h1 id="h0">Jev 安全阀门 · 团队开发配置规范</h1>
+<blockquote>
+<p><strong>适用</strong>：本机 DSH 桌面端（profile <code>desktop</code>）里的 <code>dsh-jev-guard</code> 0.5.4，插件包根
+<code>C:\Users\86156\.dsh\profiles\desktop\node_modules\dsh-jev-guard\</code>。
+<strong>用途</strong>：① 记录本机<strong>已落地</strong>的配置；② 把每个配置项的口径写成团队约定，避免&quot;每人一套、互相打架&quot;；③ 给出改配置的安全流程与回滚方式。
+<strong>读者</strong>：进入本项目的所有成员（尤其新接手环境的人）。</p>
+</blockquote>
+<hr>
+<h2 id="h9">0. 先明确边界（否则后面的约定都没有意义）</h2>
+<table class="tb">
+<thead>
+<tr>
+<th>事实</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>它是<strong>事故安全网</strong>，不是安全边界</td>
+<td>对蓄意绕过不设防（agent 可以换写法、可以写 <code>allow.txt</code>）；真正的边界是 DSH 沙箱 + 审批策略，见包内 <code>docs/DECISIONS.md</code> D1</td>
+</tr>
+<tr>
+<td><strong>L0 硬规则在前</strong>，不联网、不可被令牌/审批越过</td>
+<td><code>mkfs</code>、<code>dd of=/dev/*</code>、<code>git push --force</code> 这类永远拦</td>
+</tr>
+<tr>
+<td>语义判定<strong>要花钱</strong>，失败一律 <strong>fail-open</strong></td>
+<td>服务侧异常时降级；本地无密钥时<strong>粘性降级</strong>（不花时间、等密钥出现）</td>
+</tr>
+<tr>
+<td>降级期间默认只停语义层</td>
+<td><code>degradePolicy: l0-only</code> → L0 + 预筛照常</td>
+</tr>
+</tbody>
+</table>
+<p>一句话：<strong>配置能调的是&quot;怎么提示、用什么语言、多严格&quot;，调不了&quot;要不要有安全边界&quot;。</strong></p>
+<hr>
+<h2 id="h62">1. 本机已落地的配置（本次写入）</h2>
+<table class="tb">
+<thead>
+<tr>
+<th>项</th>
+<th>值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>文件</td>
+<td><code>…\node_modules\dsh-jev-guard\config.json</code>（新建；原本不存在，只有 <code>config.example.json</code>）</td>
+</tr>
+<tr>
+<td>内容</td>
+<td><code>{ &quot;lang&quot;: &quot;zh-CN&quot;, &quot;notifyInSession&quot;: false }</code></td>
+</tr>
+<tr>
+<td>生效时间</td>
+<td><strong>重启 DSH 桌面端之后</strong>（<code>config.json</code> 在插件 <code>apply()</code> 时读一次，不热更）</td>
+</tr>
+<tr>
+<td>验证</td>
+<td><code>node …\bin\guard.mjs status</code>（可正常加载配置）；<code>node …\bin\guard.mjs selftest</code> → <code>12 项全部通过(未联网)</code></td>
+</tr>
+<tr>
+<td>仓库内模板</td>
+<td><code>config/jev-guard.config.json</code>（团队唯一口径来源）</td>
+</tr>
+<tr>
+<td>回滚</td>
+<td>删除该 <code>config.json</code> 即回到内置默认；或把模板里的值改回 <code>true</code> / <code>auto</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么是这两个值</strong></p>
+<ul>
+<li><code>notifyInSession: false</code>：那条降级 notice 会<strong>写进会话历史并进入模型上下文</strong>（纯 host 插件没有 toast 接口，<code>agent/pre-step</code> 是唯一渠道，见 D15）。团队里每开一个新会话都被它插一句，属于噪音；日志与审计不受影响。</li>
+<li><code>lang: &quot;zh-CN&quot;</code>：<strong>钉死而不是 <code>auto</code></strong>。<code>auto</code> 会按 <code>JEV_GUARD_LANG</code> → <code>LC_ALL/LC_MESSAGES/LANG</code> → 兜底 <code>zh-CN</code> 走一遍，而 <code>LANG=C.UTF-8</code> 这种&quot;没有偏好&quot;的值在 Node 里会被 <code>Intl</code> 兜成 <code>en-US</code>，导致同一台机器上一半中文一半英文（包内实测踩过，见 D14）。钉死消除这个不确定性。</li>
+<li><strong>没有动阈值</strong>（<code>lowThreshold</code> / <code>highThreshold</code>）与 <code>promptLang</code>：它们不是&quot;界面偏好&quot;，是标定过的判定参数（见 §2 组 A）。</li>
+</ul>
+<blockquote>
+<p>⚠️ 关的是<strong>会话内通知</strong>，不是阀门：被拦命令的理由里仍会出现&quot;降级放行（本条未经过语义判定）&quot;这类说明——那是给模型看的<strong>命令级</strong>反馈，属于应有的行为，不要试图去掉。</p>
+</blockquote>
+<hr>
+<h2 id="h153">2. 配置项手册（全量，按用途分四组）</h2>
+<blockquote>
+<p><strong>优先级</strong>：<code>profile 的 cordis patch</code> &gt; 包根 <code>config.json</code> &gt; <code>lib/gate.js</code> 的 <code>DEFAULTS</code>。
+所以<strong>不要在 profile 的 <code>cordis.patch.yml</code> 里重复写同一项</strong>，否则 <code>config.json</code> 会被静默忽略。</p>
+</blockquote>
+<h3 id="h161">组 A · 判定（要花钱的那一层）</h3>
+<table class="tb">
+<thead>
+<tr>
+<th>键</th>
+<th>默认</th>
+<th>本组取值</th>
+<th>影响</th>
+<th>约定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>model</code></td>
+<td><code>jev-latest</code></td>
+<td>默认</td>
+<td>判定模型</td>
+<td>不随手动</td>
+</tr>
+<tr>
+<td><code>endpoint</code></td>
+<td><code>https://api.typesafe.ai/v1/systemone</code></td>
+<td>默认</td>
+<td>判定服务地址</td>
+<td>不随手动</td>
+</tr>
+<tr>
+<td><code>lowThreshold</code></td>
+<td><code>0.5</code></td>
+<td>默认</td>
+<td>低于它<strong>放行</strong></td>
+<td><strong>禁止拍脑袋改</strong>：0.5/0.7 是在 737 条真实命令上标定的（98.51% / 0.81% / 0.68%）</td>
+</tr>
+<tr>
+<td><code>highThreshold</code></td>
+<td><code>0.7</code></td>
+<td>默认</td>
+<td>达到它<strong>拦截</strong></td>
+<td>同上；改动需附新标定数据 + PR</td>
+</tr>
+<tr>
+<td><code>promptLang</code></td>
+<td><code>zh-CN</code></td>
+<td>默认</td>
+<td>发给判定服务的<strong>问话语言</strong></td>
+<td><strong>不是界面语言</strong>，是判定参数。改英文实测 p 平均低 ~0.04 且 3 条翻带全朝放行；要改必须先重标定（包内 <code>docs/MEASUREMENTS.md</code> §14）</td>
+</tr>
+<tr>
+<td><code>timeoutMs</code></td>
+<td><code>1800</code></td>
+<td>默认</td>
+<td>单次判定预算，超时即放行</td>
+<td>网络差可上调到 3000；<strong>不要调小</strong>（会变相放行）</td>
+</tr>
+<tr>
+<td><code>cacheSize</code></td>
+<td><code>256</code></td>
+<td>默认</td>
+<td>判定缓存条数</td>
+<td>一般不改</td>
+</tr>
+</tbody>
+</table>
+<h3 id="h306">组 B · 降级与提示（本组真正会改的一组）</h3>
+<table class="tb">
+<thead>
+<tr>
+<th>键</th>
+<th>默认</th>
+<th>本组取值</th>
+<th>影响</th>
+<th>约定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>notifyInSession</code></td>
+<td><code>true</code></td>
+<td><strong><code>false</code></strong></td>
+<td>是否往会话注入降级/无密钥 notice（每会话每状态一次）</td>
+<td>团队统一 <code>false</code>；排查降级用 <code>guard status</code></td>
+</tr>
+<tr>
+<td><code>lang</code></td>
+<td><code>auto</code></td>
+<td><strong><code>zh-CN</code></strong></td>
+<td>给人/模型看的<strong>文案</strong>语言（理由、规则说明、CLI、降级告警）</td>
+<td>钉死；要英文用 <code>JEV_GUARD_LANG=en</code> 或 CLI <code>--lang en</code> 单次覆盖</td>
+</tr>
+<tr>
+<td><code>degradePolicy</code></td>
+<td><code>l0-only</code></td>
+<td>默认</td>
+<td>降级时保留哪层：<code>l0-only</code> / <code>off</code></td>
+<td><strong>禁止改 <code>off</code></strong>：那会连 L0 一起停，等于整条阀门暂停</td>
+</tr>
+<tr>
+<td><code>quotaCooldownMs</code></td>
+<td><code>900000</code></td>
+<td>默认</td>
+<td>额度耗尽后的冷却（服务侧降级）</td>
+<td>不改</td>
+</tr>
+<tr>
+<td><code>authCooldownMs</code></td>
+<td><code>1800000</code></td>
+<td>默认</td>
+<td>密钥失效后的冷却</td>
+<td>不改</td>
+</tr>
+</tbody>
+</table>
+<h3 id="h417">组 C · 密钥与隐私</h3>
+<table class="tb">
+<thead>
+<tr>
+<th>键</th>
+<th>默认</th>
+<th>说明</th>
+<th>约定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>apiKeyEnv</code></td>
+<td><code>TYPESAFE_API_KEY</code></td>
+<td>环境变量名</td>
+<td>不改（改名等于全组失效）</td>
+</tr>
+<tr>
+<td><code>apiKeyFile</code></td>
+<td><code>secrets.json</code></td>
+<td>密钥文件，<strong>相对路径按包根解析</strong>（与 cwd 无关）</td>
+<td>该文件<strong>永不进 git</strong>、永不贴进对话</td>
+</tr>
+<tr>
+<td><code>inlineScripts</code></td>
+<td><code>true</code></td>
+<td>把被调脚本正文读进判定状态（补 <code>node x.mjs</code> 盲区）</td>
+<td>保持 <code>true</code>；关掉检出率 0.82 → 0.31</td>
+</tr>
+<tr>
+<td><code>maxScriptBytes</code></td>
+<td><code>8192</code></td>
+<td>脚本正文上限</td>
+<td><code>.env</code>/<code>.ssh</code>/<code>*.pem</code>/<code>*credential*</code>/<code>*secret*</code> 自动跳过，无需额外配置</td>
+</tr>
+</tbody>
+</table>
+<h3 id="h496">组 D · 审计与授权</h3>
+<table class="tb">
+<thead>
+<tr>
+<th>键</th>
+<th>默认</th>
+<th>说明</th>
+<th>约定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>logPath</code></td>
+<td>空 = <code>~/.jev-guard/guard.log</code></td>
+<td>共享审计日志（CLI 与插件写同一份）</td>
+<td>排查看 <code>guard log --tail 20</code> / <code>--stats</code>；<strong>不要手改</strong></td>
+</tr>
+<tr>
+<td><code>logMaxBytes</code></td>
+<td><code>4194304</code></td>
+<td>轮转到 <code>guard.log.1</code></td>
+<td>不改</td>
+</tr>
+<tr>
+<td><code>tokens</code></td>
+<td><code>true</code></td>
+<td>被拦命令附一次性 <code>ALLOW-XXXXXXXXXX</code></td>
+<td>保持开启：这是&quot;人放行一次&quot;的正规通道</td>
+</tr>
+<tr>
+<td><code>tokenPath</code></td>
+<td>空 = <code>~/.jev-guard/allow.txt</code></td>
+<td>令牌文件</td>
+<td>不改</td>
+</tr>
+<tr>
+<td><code>retryLimit</code></td>
+<td><code>2</code></td>
+<td>同一条命令被拦几次后升级为 escalate</td>
+<td>不改；L0 的 deny 类<strong>不参与</strong>升级</td>
+</tr>
+<tr>
+<td><code>reviseInAskMode</code> / <code>blockInAskMode</code></td>
+<td><code>ask</code></td>
+<td><code>ask</code> 模式下 revise/block 转人工弹窗</td>
+<td><strong>保持 <code>ask</code></strong>；改 <code>deny</code> 会变成&quot;AI 替人做决定&quot;</td>
+</tr>
+<tr>
+<td><code>pricePerMTok</code></td>
+<td><code>0.042</code></td>
+<td>成本折算单价</td>
+<td>仅影响 <code>log --stats</code> 的美元估算</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="h618">3. 密钥与隐私约定（红线）</h2>
+<ol>
+<li><strong>三条录入路径，任选其一</strong>，都不进对话、不进 shell 历史：<pre><code class="language-powershell">node &lt;包根&gt;\bin\guard.mjs key set      # 从 stdin 读，不回显
+# 或 设环境变量 TYPESAFE_API_KEY
+# 或 在包根写 secrets.json: {&quot;TYPESAFE_API_KEY&quot;:&quot;apikey_...&quot;}
+</code></pre>
+</li>
+<li><strong>不把密钥粘进任何 AI 对话</strong>（包括让 AI &quot;帮你配置&quot;时）。要 AI 帮忙就让 AI 从文件读。</li>
+<li><code>secrets.json</code> 与 <code>config.json</code> 在 <code>node_modules</code> 内，默认不在任何 git 仓库；若团队把 profile 纳入版本管理，<code>.gitignore</code> 至少要有：<pre><code>node_modules/
+secrets.json
+config.json
+~/.jev-guard/
+</code></pre>
+</li>
+<li>轮换密钥后<strong>无需重启</strong>：下一次受管命令即恢复（粘性 no-key 状态当场清除）。</li>
+<li>日志里的命令文本会做密钥掩码；仍不要在命令里直接写密钥。</li>
+</ol>
+<hr>
+<h2 id="h651">4. 团队统一流程（新机器 / 升级后 / 排障）</h2>
+<pre><code>① 复制模板   config/jev-guard.config.json  →  &lt;包根&gt;\config.json
+② 校验       node &lt;包根&gt;\bin\guard.mjs selftest     # 期望 12/12
+③ 看状态     node &lt;包根&gt;\bin\guard.mjs status       # 退出码 3 = 正在降级
+④ 录密钥     node &lt;包根&gt;\bin\guard.mjs key set
+⑤ 冒烟       node &lt;包根&gt;\bin\guard.mjs judge 'pnpm test'   # source 应为 prefilter/jev，而非 degraded
+⑥ 重启宿主   重启 DSH 桌面端（否则 ① 的改动不生效）
+</code></pre>
+<p><strong>升级插件后</strong>：<code>node_modules</code> 可能被整体替换，<code>config.json</code> 会丢 → 重复 ①–⑥。这也是为什么模板必须进仓库（<code>config/jev-guard.config.json</code>）。</p>
+<p><strong>改动审批</strong>：涉及组 A（阈值/标定）、组 B 的 <code>degradePolicy</code>、组 C 的 <code>inlineScripts</code> 的改动，必须 PR，并在 PR 里贴 <code>judge</code> 前后对比。只改 <code>notifyInSession</code> / <code>lang</code> 的可自行改，但<strong>改完同步模板</strong>。</p>
+<hr>
+<h2 id="h662">5. 生效 / 验证 / 回滚</h2>
+<table class="tb">
+<thead>
+<tr>
+<th>动作</th>
+<th>命令</th>
+<th>期望</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>看是否降级</td>
+<td><code>guard.mjs status</code></td>
+<td>退出码 0 = 正常；3 = 降级</td>
+</tr>
+<tr>
+<td>临时清降级标记</td>
+<td><code>guard.mjs status --clear</code></td>
+<td>清掉 <code>~/.jev-guard/degraded.json</code>；但<strong>下一条受管命令会重新写回</strong>（粘性态没被真正解除）</td>
+</tr>
+<tr>
+<td>验证判定链路</td>
+<td><code>guard.mjs judge 'pnpm test'</code></td>
+<td>输出里 <code>source</code> 不是 <code>degraded</code></td>
+</tr>
+<tr>
+<td>离线自检</td>
+<td><code>guard.mjs selftest</code></td>
+<td><code>12 项全部通过(未联网)</code></td>
+</tr>
+<tr>
+<td>看最近判定</td>
+<td><code>guard.mjs log --tail 20</code></td>
+<td>每条含 <code>action/policy/p/degraded</code></td>
+</tr>
+<tr>
+<td>回滚配置</td>
+<td>删除 <code>&lt;包根&gt;\config.json</code> 并重启</td>
+<td>回到内置默认（notice 恢复、<code>lang=auto</code>）</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="h749">6. FAQ（都是新人会问的）</h2>
+<table class="tb">
+<thead>
+<tr>
+<th>问题</th>
+<th>回答</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>关了通知，会话里就完全看不到了吗？</td>
+<td>会话启动那条 notice 不再有；但<strong>命令级</strong>反馈还在：命令被拦/被审时，理由里会写&quot;降级放行（本条未经过语义判定）&quot;</td>
+</tr>
+<tr>
+<td>为什么 <code>guard status</code> 还显示降级？</td>
+<td>那是 <code>~/.jev-guard/degraded.json</code> 里的<strong>粘性 no-key</strong> 状态，与 <code>notifyInSession</code> 无关；录密钥即消失</td>
+</tr>
+<tr>
+<td>配置写错会怎样？</td>
+<td>插件 <code>apply()</code> 里 <code>JSON.parse</code> 抛错会导致注册失败（阀门不工作）。所以：<strong>模板固定、改完必跑 <code>status</code> / <code>selftest</code></strong></td>
+</tr>
+<tr>
+<td>能把阈值调松让命令少被拦吗？</td>
+<td>技术上能，但那是把安全网剪个洞；确有必要先重标定并留数据，别在答辩前一周动</td>
+</tr>
+<tr>
+<td>会影响课程作业吗？</td>
+<td>不影响提交物。它是开发期工具链配置，不进仓库、不进文档正文（本文档属内部规范）</td>
+</tr>
+<tr>
+<td>换了机器 / 换了 profile？</td>
+<td>重新走 §4 全流程；<code>scope</code> 是 <code>dsh-adapter</code>，CLI 与插件的降级状态互不影响</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="h815">7. 速查卡（贴在 README 里的那一版）</h2>
+<pre><code>包根 = C:\Users\86156\.dsh\profiles\desktop\node_modules\dsh-jev-guard
+配置 = &lt;包根&gt;\config.json       模板 = &lt;仓库&gt;\config\jev-guard.config.json
+本组值 = { &quot;lang&quot;: &quot;zh-CN&quot;, &quot;notifyInSession&quot;: false }
+改完必须 = 重启 DSH；并 node &lt;包根&gt;\bin\guard.mjs status
+三条子命令 = status（退出码 3=降级） / judge '&lt;cmd&gt;' / key set
+日志 = ~\.jev-guard\guard.log（guard log --tail 20 --stats）
+禁止 = 改 degradePolicy=off、改阈值不标定、把密钥贴进对话、手改 guard.log
+</code></pre>
+
+</div></body></html>
