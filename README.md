@@ -78,7 +78,7 @@ Set-ExecutionPolicy -Scope Process Bypass -Force   # 每个新会话一次，不
 ```
 mini-c/
 ├─ CMakeLists.txt  .clang-format  .gitignore  README.md
-├─ .github/               # PR 模板
+├─ .github/               # PR 模板与 CI/CD 工作流
 ├─ config/                # 团队统一配置模板（jev-guard）
 ├─ specs/                 # 输入：规则文件（唯一真源）
 │  ├─ mini-c.lex          #   词法规则（正规式）
@@ -98,7 +98,7 @@ mini-c/
 │  └─ e2e/                # 端到端：解释执行结果 vs 期望
 ├─ samples/               # demo.mc 等演示源程序
 ├─ docs/                  # 设计文档、图、过程截图、测试报告
-└─ tools/                 # 脚本：出图、覆盖率、cloc、黄金文件 diff
+└─ tools/                 # 环境、本地 CI、出图与黄金文件比对脚本
 ```
 
 基本约定：项目内容存在冲突时以`specs/` 为准
@@ -189,6 +189,12 @@ refactor(ir): 回填链改用指针数组，行为不变
 - [ ] `gen/` 已用 `mc-gen` 重新生成（不是手改的）
 - [ ] 相关文档段落已更新（里程碑当天完成，不留到最后）
 - [ ] 没有提交密钥、`secrets.json`、`config.json`、构建产物
+
+### 8.5 CI 与发布
+
+- **CI**：`.github/workflows/ci.yml` 在 push / PR 时跑四组构建（Linux GCC、Linux Clang、macOS Clang、Windows MSVC）+ 格式门（clang-format 23.1.5，与 `.clang-format` 同一口径）。任一组红即不可合。
+- **CD**：`.github/workflows/release.yml` 在推 `v*` 标签时构建、跑测试、打包 `mc` 与 `mc-gen` 并创建 GitHub Release。
+- **本地对齐**：推送前跑 `.\tools\ci.ps1`（构建 + ctest + 自检 + 格式检查），`-Fix` 可先自动格式化。
 
 ---
 
