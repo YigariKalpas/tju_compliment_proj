@@ -37,4 +37,7 @@ const char* to_string(NodeKind kind);
 // 位置缺失的节点不得进树（README §6 硬约束；selftest/单测据此断言）。
 bool has_location(const AstNode& node);
 
+// AST dump（黄金文件 .expected.ast 按此比对）：每层缩进 2 空格，行形如 `Binary + (1:1)`。
+std::string dump(const AstNode& node, int indent = 0);
+
 }  // namespace mc

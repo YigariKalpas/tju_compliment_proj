@@ -64,6 +64,16 @@ const char* to_string(TokenKind kind) {
     return "<?>";
 }
 
+std::string format(const Token& token) {
+    std::string out = std::to_string(token.line) + ":" + std::to_string(token.col) + " ";
+    out += to_string(token.kind);
+    if (!token.lexeme.empty()) {
+        out += " ";
+        out += token.lexeme;
+    }
+    return out;
+}
+
 std::optional<TokenKind> keyword_kind(std::string_view text) {
     // 与 specs/mini-c.lex 的 %keyword 行保持一致；新增关键字时两处同时改。
     if (text == "int")

@@ -8,10 +8,13 @@ namespace mc {
 
 struct Quad {
     std::string op;   // "+" "-" "*" "/" "<" ">" "<=" ">=" "==" "!=" "&&" "||" "="
-                      // "read" "write" "label" "goto" "if" "ifFalse" "-"(一元负号)
+                      // "read" "write" "label" "goto" "if" "ifFalse" "neg"(一元负号)
     std::string a1;   // 第一个操作数；无则为空
     std::string a2;   // 第二个操作数；无则为空
     std::string res;  // 结果/目标标号
 };
+
+// 文本格式（见 quad.cpp 顶部注释，黄金文件的 .expected.tac 按此比对）。
+std::string format(const Quad& quad);
 
 }  // namespace mc

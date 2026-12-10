@@ -48,6 +48,9 @@ mc_set_warnings(mc_common)
 add_library(mc_front STATIC
     src/front/token.cpp
     src/front/ast.cpp
+    src/front/ast_arena.cpp
+    src/front/scanner.cpp
+    src/front/parser.cpp
     src/front/sema.cpp
 )
 target_link_libraries(mc_front PUBLIC mc_common)
@@ -65,6 +68,7 @@ mc_set_warnings(mc_parsegen)
 
 # ── 中间代码（C 线）─────────────────────────────────────────────────────────
 add_library(mc_ir STATIC
+    src/ir/quad.cpp
     src/ir/tac.cpp
     src/ir/interp.cpp
 )
@@ -95,6 +99,8 @@ add_executable(mc_tests
     tests/unit/test_diagnostic.cpp
     tests/unit/test_token.cpp
     tests/unit/test_ast.cpp
+    tests/unit/test_ast_arena.cpp
+    tests/unit/test_quad_format.cpp
     tests/unit/test_dot.cpp
     tests/unit/test_skeleton.cpp
 )

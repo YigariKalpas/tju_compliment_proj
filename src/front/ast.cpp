@@ -36,4 +36,28 @@ bool has_location(const AstNode& node) {
     return node.line >= 1 && node.col >= 1;
 }
 
+namespace {
+
+void dump_impl(const AstNode& node, int indent, std::string& out) {
+    out.append(static_cast<std::size_t>(indent), ' ');
+    out += to_string(node.kind);
+    if (!node.name.empty()) {
+        out += ' ';
+        out += node.name;
+    }
+    out += " (" + std::to_string(node.line) + ":" + std::to_string(node.col) + ")\n";
+    for (const AstNode* kid : node.kids) {
+        if (kid != nullptr)
+            dump_impl(*kid, indent + 2, out);
+    }
+}
+
+}  // namespace
+
+std::string dump(const AstNode& node, int indent) {
+    std::string out;
+    dump_impl(node, indent, out);
+    return out;
+}
+
 }  // namespace mc

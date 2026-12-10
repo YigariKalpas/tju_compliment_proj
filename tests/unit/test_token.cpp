@@ -33,3 +33,19 @@ TEST(token_contract_defaults) {
     CHECK_EQ(t.ival, 0);
     CHECK(t.lexeme.empty());
 }
+
+TEST(token_format_is_line_col_kind_lexeme) {
+    mc::Token ident;
+    ident.kind = mc::TokenKind::Ident;
+    ident.lexeme = "n";
+    ident.line = 1;
+    ident.col = 5;
+    CHECK_EQ(mc::format(ident), std::string("1:5 IDENT n"));
+
+    // 无词素的符号只输出 `行:列 TOKEN`。
+    mc::Token semi;
+    semi.kind = mc::TokenKind::Semi;
+    semi.line = 2;
+    semi.col = 9;
+    CHECK_EQ(mc::format(semi), std::string("2:9 ;"));
+}
