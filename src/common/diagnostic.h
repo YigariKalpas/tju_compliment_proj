@@ -33,10 +33,10 @@ constexpr const char* kUnusedVariable = "W2003";
 
 struct Diagnostic {
     Level level = Level::Error;
-    std::string code;       // 见 codes::*
-    std::string message;    // 中文，指点怎么改
-    int line = 0;           // 1 基；0 表示不适用
-    int column = 0;         // 1 基
+    std::string code;     // 见 codes::*
+    std::string message;  // 中文，指点怎么改
+    int line = 0;         // 1 基；0 表示不适用
+    int column = 0;       // 1 基
 
     bool isError() const { return level == Level::Error; }
 

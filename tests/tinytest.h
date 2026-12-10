@@ -41,27 +41,28 @@ struct Registrar {
 #define TT_CONCAT_INNER(a, b) a##b
 #define TT_CONCAT(a, b) TT_CONCAT_INNER(a, b)
 
-#define TEST(name)                                                           \
-    static void TT_CONCAT(tt_case_, name)();                                 \
-    static ::tt::detail::Registrar TT_CONCAT(tt_reg_, name)(#name,           \
-                                                           TT_CONCAT(tt_case_, name)); \
+#define TEST(name)                                                                                           \
+    static void TT_CONCAT(tt_case_, name)();                                                                 \
+    static ::tt::detail::Registrar TT_CONCAT(tt_reg_, name)(#name, TT_CONCAT(tt_case_, name));               \
     static void TT_CONCAT(tt_case_, name)()
 
-#define CHECK(cond)                                                          \
-    do {                                                                     \
-        if (!(cond)) ::tt::recordFailure("CHECK(" #cond ")", __FILE__, __LINE__); \
+#define CHECK(cond)                                                                                          \
+    do {                                                                                                     \
+        if (!(cond))                                                                                         \
+            ::tt::recordFailure("CHECK(" #cond ")", __FILE__, __LINE__);                                     \
     } while (0)
 
 #define CHECK_EQ(a, b) ::tt::checkEq((a), (b), #a " == " #b, __FILE__, __LINE__)
 
-#define CHECK_THROW(expr, ex)                                                \
-    do {                                                                     \
-        bool tt_thrown = false;                                              \
-        try {                                                                \
-            (void)(expr);                                                    \
-        } catch (const ex&) {                                                \
-            tt_thrown = true;                                                \
-        } catch (...) {                                                      \
-        }                                                                    \
-        if (!tt_thrown) ::tt::recordFailure("CHECK_THROW(" #expr ")", __FILE__, __LINE__); \
+#define CHECK_THROW(expr, ex)                                                                                \
+    do {                                                                                                     \
+        bool tt_thrown = false;                                                                              \
+        try {                                                                                                \
+            (void)(expr);                                                                                    \
+        } catch (const ex&) {                                                                                \
+            tt_thrown = true;                                                                                \
+        } catch (...) {                                                                                      \
+        }                                                                                                    \
+        if (!tt_thrown)                                                                                      \
+            ::tt::recordFailure("CHECK_THROW(" #expr ")", __FILE__, __LINE__);                               \
     } while (0)

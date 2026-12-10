@@ -21,8 +21,8 @@ TEST(bitset_add_test_count) {
 
 TEST(bitset_out_of_range) {
     mc::BitSet bs(8);
-    CHECK(!bs.test(1000));       // 读越界：返回 false，不崩
-    bs.add(1000);                // 写越界：自动扩容
+    CHECK(!bs.test(1000));  // 读越界：返回 false，不崩
+    bs.add(1000);           // 写越界：自动扩容
     CHECK(bs.test(1000));
     CHECK(bs.size() >= 1001);
 }

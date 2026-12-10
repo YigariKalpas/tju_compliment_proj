@@ -3,7 +3,8 @@
 #include "tinytest.h"
 
 TEST(diagnostic_format_with_position) {
-    mc::Diagnostic d{mc::Level::Error, std::string(mc::codes::kUnexpectedToken), "期望 ';'，实际得到 '}'", 7, 13};
+    mc::Diagnostic d{mc::Level::Error, std::string(mc::codes::kUnexpectedToken), "期望 ';'，实际得到 '}'", 7,
+                     13};
     CHECK_EQ(d.format(), std::string("7:13 error E3001: 期望 ';'，实际得到 '}'"));
     CHECK(d.isError());
 }
@@ -26,9 +27,10 @@ TEST(sink_counts_errors_and_warnings) {
 
 TEST(sink_truncates_after_limit) {
     mc::DiagnosticSink sink(3);
-    for (int i = 0; i < 10; ++i) sink.error(mc::codes::kUnexpectedToken, "错", i + 1, 1);
-    CHECK_EQ(sink.all().size(), 3u);   // 只留前 3 条
-    CHECK(sink.overflowed());          // 但要如实标记"还有更多"
+    for (int i = 0; i < 10; ++i)
+        sink.error(mc::codes::kUnexpectedToken, "错", i + 1, 1);
+    CHECK_EQ(sink.all().size(), 3u);  // 只留前 3 条
+    CHECK(sink.overflowed());         // 但要如实标记"还有更多"
 }
 
 TEST(sink_clear) {

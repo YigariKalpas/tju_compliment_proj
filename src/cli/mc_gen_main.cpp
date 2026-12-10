@@ -14,17 +14,16 @@ namespace {
 constexpr const char* kVersion = "0.1.0-skeleton";
 
 void printUsage() {
-    std::printf(
-        "mc-gen %s —— 由规则文件生成分析器源码\n\n"
-        "用法:\n"
-        "  mc-gen <词法规则> <文法> [--out <目录>]\n"
-        "  mc-gen --version | --help\n\n"
-        "示例:\n"
-        "  mc-gen specs/mini-c.lex specs/mini-c.y --out gen\n\n"
-        "约定:\n"
-        "  · 生成文件落到 <目录>（默认 gen/）并首行标注 GENERATED - DO NOT EDIT；\n"
-        "  · 生成物随仓库提交，但只能由本命令重新生成，禁止手改（README §8.4）。\n",
-        kVersion);
+    std::printf("mc-gen %s —— 由规则文件生成分析器源码\n\n"
+                "用法:\n"
+                "  mc-gen <词法规则> <文法> [--out <目录>]\n"
+                "  mc-gen --version | --help\n\n"
+                "示例:\n"
+                "  mc-gen specs/mini-c.lex specs/mini-c.y --out gen\n\n"
+                "约定:\n"
+                "  · 生成文件落到 <目录>（默认 gen/）并首行标注 GENERATED - DO NOT EDIT；\n"
+                "  · 生成物随仓库提交，但只能由本命令重新生成，禁止手改（README §8.4）。\n",
+                kVersion);
 }
 
 void printDiags(const mc::DiagnosticSink& diags) {

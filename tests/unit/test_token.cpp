@@ -15,11 +15,12 @@ TEST(token_kind_names_are_stable) {
 TEST(token_keyword_lookup_is_case_sensitive) {
     const auto kw = mc::keyword_kind("while");
     CHECK(kw.has_value());
-    if (kw) CHECK_EQ(static_cast<int>(*kw), static_cast<int>(mc::TokenKind::KwWhile));
+    if (kw)
+        CHECK_EQ(static_cast<int>(*kw), static_cast<int>(mc::TokenKind::KwWhile));
 
-    CHECK(!mc::keyword_kind("whil").has_value());   // 前缀不是关键字
-    CHECK(!mc::keyword_kind("Int").has_value());    // 大小写敏感
-    CHECK(!mc::keyword_kind("int1").has_value());   // 是合法 IDENT，但不是关键字
+    CHECK(!mc::keyword_kind("whil").has_value());  // 前缀不是关键字
+    CHECK(!mc::keyword_kind("Int").has_value());   // 大小写敏感
+    CHECK(!mc::keyword_kind("int1").has_value());  // 是合法 IDENT，但不是关键字
     CHECK(mc::keyword_kind("read").has_value());
 }
 
