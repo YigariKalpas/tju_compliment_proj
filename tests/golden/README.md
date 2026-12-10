@@ -9,6 +9,28 @@
 - 期望文件由 `mc --dump-*` 产出后人工核对再入库。
 - 行尾统一 `\n`。
 
+## 文本格式（已冻结，改动需全员通知）
+
+三种期望文件都由代码产出，格式即契约：
+
+| 阶段 | 行格式 | 产出函数 |
+|---|---|---|
+| tokens | `行:列 TOKEN [词素]` | `mc::format(const Token&)` |
+| ast | 两空格缩进的树，节点行 `Kind [name] (行:列)` | `mc::dump(const AstNode&)` |
+| tac | 一行一条四元式，见下表 | `mc::format(const Quad&)`、`mc::format(const TacProgram&)` |
+
+TAC 各形态：
+
+| 形态 | 写法 |
+|---|---|
+| 标号 | `L1:` |
+| 无条件跳转 | `goto L1` |
+| 条件跳转 | `if t1 goto L1` / `ifFalse t1 goto L1` |
+| 读 / 写 | `read n` / `write t1` |
+| 赋值 | `t2 = t1` |
+| 一元负号 | `t1 = -a` |
+| 二元运算 | `t1 = a + b`（运算符集合见 `specs/mini-c.lex`） |
+
 ## 执行
 
 `tools/` 下的比对脚本遍历 `cases/*.mc`，逐阶段 dump 后与 `.expected.*` 比对，失败时打印首个差异点。

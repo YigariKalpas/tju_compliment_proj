@@ -115,6 +115,8 @@ mini-c/
 
 规则：**每人对自己的模块写单测与文档段落**；跨模块接口（§6）由 D 维护版本；任何人改接口必须当天通知全员。
 
+接口与文件归属（M0 已冻结，改动需当天通知全员）：`front/token.h`、`front/scanner.h` 归 A；`front/ast.h`、`front/parser.h`、`front/ast_arena.h` 归 B；`front/sema.h`、`ir/tac.h`、`ir/interp.h` 及 `ir/quad.h` 的 TAC 文本格式归 C；`viz/dot.h`、`cli/`、`tests/`、`tools/` 归 D。
+
 ---
 
 ## 6. 数据契约
@@ -131,6 +133,8 @@ struct Quad { std::string op; std::string a1, a2, res; };                   // �
 | 位置信息 | **每个 token、每个 AST 节点都必须带 `line/col`**（1 基）。没有位置信息的节点不允许进树 |
 | token 形态 | `IDENT/NUMBER` 保留 `lexeme`；关键字与运算符只保留 `kind` |
 | AST 纯净 | 不含文法变换痕迹（项集/合并产生的辅助结构不得出现在 AST 里） |
+| AST 所有权 | 节点由 `AstArena` 统一分配与释放；解析器不手动 `delete`，指针在 arena 生命周期内稳定 |
+| TAC 文本格式 | 由 `format(const Quad&)` 决定（`t1 = a + b`、`L1:`、`ifFalse t1 goto L2`），黄金文件按此比对 |
 | 诊断 | 一律走 `Diagnostic`，禁止 `printf` 到 stderr 了事；**错误码见 §7** |
 | 临时量与标号 | TAC 的 `t1..`、`L1..` 与用户标识符分命名空间 |
 
