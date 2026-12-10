@@ -29,6 +29,9 @@ constexpr const char* kUseBeforeAssign = "W2001";
 constexpr const char* kDivideByZero = "W2002";
 constexpr const char* kUnusedVariable = "W2003";
 
+// 生成器输入错误（构建期工具，不属于源码诊断）
+constexpr const char* kGeneratorInput = "E9001";
+
 }  // namespace codes
 
 struct Diagnostic {

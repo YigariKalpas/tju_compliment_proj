@@ -52,12 +52,18 @@ add_library(mc_front STATIC
     src/front/scanner.cpp
     src/front/parser.cpp
     src/front/sema.cpp
+    gen/lexer.gen.cpp
 )
 target_link_libraries(mc_front PUBLIC mc_common)
 mc_set_warnings(mc_front)
 
 # ── 词法生成器（A 线）────────────────────────────────────────────────────────
-add_library(mc_lexgen STATIC src/lexgen/lexgen.cpp)
+add_library(mc_lexgen STATIC
+    src/lexgen/lexgen.cpp
+    src/lexgen/regex.cpp
+    src/lexgen/automata.cpp
+    src/lexgen/codegen.cpp
+)
 target_link_libraries(mc_lexgen PUBLIC mc_common)
 mc_set_warnings(mc_lexgen)
 
@@ -101,10 +107,14 @@ add_executable(mc_tests
     tests/unit/test_ast.cpp
     tests/unit/test_ast_arena.cpp
     tests/unit/test_quad_format.cpp
+    tests/unit/test_scanner.cpp
+    tests/unit/test_lexgen.cpp
     tests/unit/test_dot.cpp
     tests/unit/test_skeleton.cpp
 )
 target_include_directories(mc_tests PRIVATE tests)
+target_compile_definitions(mc_tests PRIVATE MC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+                                               MC_BUILD_DIR="${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(mc_tests PRIVATE mc_common mc_front mc_lexgen mc_parsegen mc_ir mc_viz)
 mc_set_warnings(mc_tests)
 add_test(NAME unit COMMAND mc_tests)
