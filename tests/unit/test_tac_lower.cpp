@@ -11,6 +11,12 @@
 
 namespace {
 
+mc::AstNode* makeVarDecl(mc::AstArena& arena, const char* name, mc::AstNode* init, int line, int col) {
+    mc::AstNode* node = arena.make(mc::NodeKind::VarDecl, line, col, name);
+    node->kids.push_back(init);
+    return node;
+}
+
 mc::AstNode* makeBinary(mc::AstArena& arena, const char* op, mc::AstNode* lhs, mc::AstNode* rhs, int line,
                         int col) {
     mc::AstNode* node = arena.make(mc::NodeKind::Binary, line, col, op);
@@ -35,7 +41,7 @@ TEST(tac_lower_read_x_mul_2_plus_1_write) {
     mc::AstArena arena;
     mc::AstNode* program = arena.make(mc::NodeKind::Program, 1, 1);
 
-    mc::AstNode* decl = arena.make(mc::NodeKind::VarDecl, 1, 1, "x");
+    mc::AstNode* decl = makeVarDecl(arena, "x", nullptr, 1, 1);
     program->kids.push_back(decl);
 
     mc::AstNode* readStmt = arena.make(mc::NodeKind::Read, 2, 1);
@@ -66,12 +72,10 @@ TEST(tac_lower_decl_init_assign_and_block) {
     mc::AstNode* program = arena.make(mc::NodeKind::Program, 1, 1);
 
     // int a;
-    program->kids.push_back(arena.make(mc::NodeKind::VarDecl, 1, 1, "a"));
+    program->kids.push_back(makeVarDecl(arena, "a", nullptr, 1, 1));
 
     // int b = 10;
-    mc::AstNode* declB = arena.make(mc::NodeKind::VarDecl, 2, 1, "b");
-    declB->kids.push_back(arena.make(mc::NodeKind::IntLit, 2, 9, "10"));
-    program->kids.push_back(declB);
+    program->kids.push_back(makeVarDecl(arena, "b", arena.make(mc::NodeKind::IntLit, 2, 9, "10"), 2, 1));
 
     // { a = b; write(a); write(42); }
     mc::AstNode* block = arena.make(mc::NodeKind::Block, 3, 1);
@@ -135,14 +139,12 @@ TEST(tac_lower_temp_and_user_var_namespace_contract) {
     mc::AstArena arena;
     mc::AstNode* program = arena.make(mc::NodeKind::Program, 1, 1);
 
-    mc::AstNode* decl1 = arena.make(mc::NodeKind::VarDecl, 1, 1, "t");
-    decl1->kids.push_back(arena.make(mc::NodeKind::IntLit, 1, 9, "1"));
-    program->kids.push_back(decl1);
+    program->kids.push_back(makeVarDecl(arena, "t", arena.make(mc::NodeKind::IntLit, 1, 9, "1"), 1, 1));
 
-    mc::AstNode* decl2 = arena.make(mc::NodeKind::VarDecl, 2, 1, "t_1");
-    decl2->kids.push_back(makeBinary(arena, "+", arena.make(mc::NodeKind::Ident, 2, 11, "t"),
-                                     arena.make(mc::NodeKind::IntLit, 2, 15, "2"), 2, 13));
-    program->kids.push_back(decl2);
+    program->kids.push_back(makeVarDecl(arena, "t_1",
+                                        makeBinary(arena, "+", arena.make(mc::NodeKind::Ident, 2, 11, "t"),
+                                                   arena.make(mc::NodeKind::IntLit, 2, 15, "2"), 2, 13),
+                                        2, 1));
 
     mc::DiagnosticSink diags;
     mc::TacProgram tac = mc::lower(*program, diags);
@@ -153,8 +155,8 @@ TEST(tac_lower_temp_and_user_var_namespace_contract) {
 
     // 保留命名空间 t1 / L1 必须被明确拒绝，返回空程序。
     mc::AstNode* badProgram = arena.make(mc::NodeKind::Program, 1, 1);
-    badProgram->kids.push_back(arena.make(mc::NodeKind::VarDecl, 3, 5, "t1"));
-    badProgram->kids.push_back(arena.make(mc::NodeKind::VarDecl, 4, 5, "L1"));
+    badProgram->kids.push_back(makeVarDecl(arena, "t1", nullptr, 3, 5));
+    badProgram->kids.push_back(makeVarDecl(arena, "L1", nullptr, 4, 5));
 
     mc::DiagnosticSink badDiags;
     mc::TacProgram badTac = mc::lower(*badProgram, badDiags);
@@ -175,6 +177,7 @@ TEST(tac_lower_rejects_phase1_out_of_scope_nodes) {
         mc::AstNode* ifNode = arena.make(mc::NodeKind::If, 2, 1);
         ifNode->kids.push_back(arena.make(mc::NodeKind::Ident, 2, 5, "x"));
         ifNode->kids.push_back(arena.make(mc::NodeKind::Block, 2, 8));
+        ifNode->kids.push_back(nullptr);
         program->kids.push_back(ifNode);
 
         mc::DiagnosticSink diags;
@@ -270,5 +273,17 @@ TEST(tac_lower_rejects_invalid_ast_structures) {
         CHECK(tac.quads.empty());
         CHECK(diags.hasErrors());
         CHECK_EQ(diags.all()[0].code, std::string(mc::codes::kTacLowering));
+    }
+
+    // 5. VarDecl 缺少固定占位槽位（kids 为空）-> E2004
+    {
+        mc::AstNode* program = arena.make(mc::NodeKind::Program, 1, 1);
+        program->kids.push_back(arena.make(mc::NodeKind::VarDecl, 6, 1, "x"));
+        mc::DiagnosticSink diags;
+        mc::TacProgram tac = mc::lower(*program, diags);
+        CHECK(tac.quads.empty());
+        CHECK(diags.hasErrors());
+        CHECK_EQ(diags.all()[0].code, std::string(mc::codes::kTacLowering));
+        CHECK_EQ(diags.all()[0].line, 6);
     }
 }

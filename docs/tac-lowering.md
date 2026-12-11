@@ -13,8 +13,8 @@
 | AST 节点 | 约定与生成的四元式 |
 | --- | --- |
 | `Program` / `Block` | 顺序遍历 `kids` 中的各条语句 |
-| `VarDecl`（无初值，`kids` 为空或 `kids[0] == nullptr`） | 不生成四元式（由解释器在读取未赋值变量时按运行时错误处理） |
-| `VarDecl`（带初值，`kids[0]` 为表达式） | 先计算初值表达式得到 `v`，生成 `x = v`（`Quad{"=", v, "", x}`） |
+| `VarDecl`（无初值，`kids` 固定 1 项且 `kids[0] == nullptr`） | 不生成四元式（由解释器在读取未赋值变量时按运行时错误处理） |
+| `VarDecl`（带初值，`kids` 固定 1 项且 `kids[0]` 非空） | 先计算初值表达式得到 `v`，生成 `x = v`（`Quad{"=", v, "", x}`） |
 | `Assign`（`kids[0]` 为 `Ident`，`kids[1]` 为表达式） | 先计算右值得到 `v`，生成 `x = v`（`Quad{"=", v, "", x}`） |
 | `Read`（`kids[0]` 为 `Ident`） | 生成 `read x`（`Quad{"read", "", "", x}`） |
 | `Write`（`kids[0]` 为表达式） | 先计算表达式得到 `v`，生成 `write v`（`Quad{"write", v, "", ""}`） |

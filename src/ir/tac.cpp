@@ -115,10 +115,8 @@ private:
         case NodeKind::VarDecl: {
             if (!checkUserIdentifier(node, node.name, "VarDecl "))
                 return;
-            if (node.kids.empty())
-                return;
             if (node.kids.size() != 1) {
-                fail(node, "VarDecl 最多只允许 1 个初始化表达式子节点");
+                fail(node, "VarDecl 按 AST 约定必须固定包含 1 个子节点（无初值时为 nullptr）");
                 return;
             }
             if (node.kids[0] == nullptr)
