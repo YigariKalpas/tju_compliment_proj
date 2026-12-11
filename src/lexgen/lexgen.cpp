@@ -56,7 +56,7 @@ bool parse_spec(std::string_view text, LexSpec& spec, DiagnosticSink& diags) {
             eol == std::string_view::npos ? text.substr(pos) : text.substr(pos, eol - pos);
         pos = eol == std::string_view::npos ? text.size() : eol + 1;
 
-        const std::string_view line = trim_left(raw);
+        const std::string_view line = trim(raw);
         if (line.empty() || line[0] == '#')
             continue;
 

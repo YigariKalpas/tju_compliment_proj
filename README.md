@@ -86,8 +86,8 @@ mini-c/
 ├─ src/
 │  ├─ lexgen/             # RE 解析 / Thompson / 子集构造 / 最小化 / 扫描器代码生成   （A）
 │  ├─ parsegen/           # 文法读入 / 项集族 / LALR 合并 / 表构造 / 驱动器代码生成    （B）
-│  ├─ front/              # 扫描器运行时 / AST / 语义检查                            （B、C）
-│  ├─ ir/                 # TAC 发射 / 回填 / TAC 解释器                             （C）
+│  ├─ front/              # 扫描器运行时（A）/ 解析驱动与 AST（B）/ 语义检查（C）
+│  ├─ ir/                 # TAC 发射与回填（C）/ TAC 解释器（D）
 │  ├─ viz/                # DOT 导出（NFA/DFA/最小/AST/项集）                        （D）
 │  └─ cli/                # mc / mc-gen 两个可执行入口                               （D）
 ├─ gen/                   # 生成物（提交进仓库，文件头写 "GENERATED - DO NOT EDIT"）
@@ -104,18 +104,20 @@ mini-c/
 基本约定：项目内容存在冲突时以`specs/` 为准
 ---
 
-## 5. 模块任务划分
+## 5. 四人模块分工
+
+团队按 A、B、C、D 四个角色分工，具体成员与 GitHub 账号待组内确认后补充。下表列出各角色的开发责任与目标交付，具体任务按阶段建立 Issue，并记录负责人、评审人、依赖和验收条件。
 
 | 角色 | 负责目录 | 交付 | 交叉 review |
 |---|---|---|---|
-| **A 词法** | `src/lexgen/` | RE→NFA→DFA→最小化→扫描器生成 + 三张图 + 单测 | review B 的项集实现 |
-| **B 语法** | `src/parsegen/`、`src/front/`（驱动器） | 项集族、LALR 合并、表构造、冲突报告、AST 动作、错误恢复 | review A 的子集构造 |
-| **C 语义与 IR** | `src/front/sema`、`src/ir/` | 符号表、检查、TAC + 回填、TAC 解释器 | review B 的语义动作表 |
-| **A+B+C 质量与材料** | `src/cli/`、`src/viz/`、`tests/`、`tools/`、`docs/` | CLI、DOT 导出、测试体系、CI、文档与答辩材料 | review 全员接口 |
+| **A 词法** | `src/lexgen/`、`src/front/token.*`、`src/front/scanner.*`、`src/front/lexer_tables.h` | 规则读取、RE→NFA→DFA→最小化、扫描器生成与运行时、词法诊断；与 D 配合导出自动机图及状态数 | B 评审词法算法，D 评审集成与测试 |
+| **B 语法** | `src/parsegen/`、`src/front/parser.*`、`src/front/ast.*`、`src/front/ast_arena.*` | 文法读取、项集族、LALR 分析表、冲突报告、解析驱动、AST 构造与语法错误处理 | A 评审项集与建表，C 评审 AST 接口 |
+| **C 语义与 TAC** | `src/front/sema.*`、`src/ir/tac.*`、`src/ir/quad.*` | 符号表、语义检查、表达式与语句的 TAC 生成、控制流回填、逻辑短路、四元式格式 | B 评审语义与 AST 遍历，D 评审 TAC 执行结果 |
+| **D 运行与集成** | `src/ir/interp.*`、`src/cli/`、`src/viz/`、`tools/`、`.github/workflows/` | TAC 解释器、CLI 流水线、DOT 导出与 AST 可视化、端到端测试、CI、演示打包与材料汇总 | C 评审解释器，A 评审 CLI 与 CI |
 
-规则：**每人对自己的模块写单测与文档段落**；跨模块接口（§6）由 D 维护版本；任何人改接口必须当天通知全员。
+**每人负责自己模块的单元测试、错误用例、实现说明和答辩讲解**，并使用自己的账号提交实际工作。D 维护公共测试流程、组织端到端验收、汇总设计文档和过程材料；各模块负责人提供对应测试结果、图表和协作记录。A 完成词法收尾后协助 B 验证项集与冲突处理。
 
-接口与文件归属（M0 已冻结，改动需当天通知全员）：`front/token.h`、`front/scanner.h` 归 A；`front/ast.h`、`front/parser.h`、`front/ast_arena.h` 归 B；`front/sema.h`、`ir/tac.h`、`ir/interp.h` 及 `ir/quad.h` 的 TAC 文本格式归 C；`viz/dot.h`、`cli/`、`tests/`、`tools/` 归 D。
+公共接口（§6）按上述模块归属维护，D 协调接口版本与集成。调整 Token/Scanner 接口由 A、B 确认，调整 AST 接口由 B、C 确认，调整 TAC 格式与执行语义由 C、D 确认；改动当天通知全员，并在 PR 中记录受影响的调用方。
 
 ---
 
