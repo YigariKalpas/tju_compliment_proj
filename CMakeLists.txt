@@ -107,6 +107,7 @@ add_executable(mc_tests
     tests/unit/test_ast.cpp
     tests/unit/test_ast_arena.cpp
     tests/unit/test_quad_format.cpp
+    tests/unit/test_tac_lower.cpp
     tests/unit/test_scanner.cpp
     tests/unit/test_lexgen.cpp
     tests/unit/test_dot.cpp
