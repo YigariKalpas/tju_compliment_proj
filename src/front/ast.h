@@ -10,16 +10,16 @@ namespace mc {
 // 只保留语义节点：文法的 OrExpr/AndExpr/RelExpr/AddExpr/Term/Factor 层在构造 AST 时
 // 收敛成 Binary（name 记运算符），否则 AST 会带满"中间非终结符"，违反 §6 的纯净要求。
 enum class NodeKind {
-    Program,  // kids = StatementList
-    Block,    // { ... }
-    VarDecl,  // name = 变量名；kids[0] = 初值表达式（可空）
+    Program,  // kids = 源码顺序的语句节点；不建 StatementList 节点
+    Block,    // kids = 块内源码顺序的语句节点
+    VarDecl,  // name = 变量名；kids 固定 1 项，无初值时 kids[0] = nullptr
     Assign,   // kids[0] = 左值 Ident，kids[1] = 右值
-    If,       // kids[0] = 条件，kids[1] = then，kids[2] = else（可空）
+    If,       // kids 固定 3 项：条件、then、else；无 else 时 kids[2] = nullptr
     While,    // kids[0] = 条件，kids[1] = 循环体
     Read,     // kids[0] = Ident
     Write,    // kids[0] = 表达式
     Binary,   // name = "+" "-" "*" "/" "<" ">" "<=" ">=" "==" "!=" "&&" "||"
-    Unary,    // name = "-"（一元负号，[扩展]）
+    Unary,    // name = "-"（一元负号，[扩展]）；kids[0] = 操作数
     Ident,    // name = 标识符
     IntLit,   // name = 十进制原文；ival 落在 name 里由 IR 阶段再解析（TODO B）
 };

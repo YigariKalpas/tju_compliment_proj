@@ -1,5 +1,16 @@
 # mini-C 编译器生成器
 
+## 团队开发入口
+
+工期为 **2026-12-13 至 2026-12-20，共 8 天**，内部交付 DDL 为 **12 月 20 日 20:00（北京时间）**。12 月 11—12 日不安排任务。按依赖与 DDL 推进，完成当前任务后可提前开展后续任务。
+
+- [总进度与功能状态 #11](https://github.com/YigariKalpas/tju_compliment_proj/issues/11)
+- [八天开发计划](docs/八天开发计划.md)与[协作流程](docs/协作与开发流程.md)
+- [仓库工作规则](AGENTS.md)与[组内通知](docs/团队启动通知.md)
+- [交付里程碑](https://github.com/YigariKalpas/tju_compliment_proj/milestone/1)
+
+组员和开发工具从上述入口读取当前范围、负责人、DDL、阻塞关系与文档同步要求。核心目标包括本地源码输入、token、AST 图、TAC、执行结果和生成器详情展示，实际完成状态见 #11。
+
 ## 1. 基本架构流程
 
 ```
@@ -20,13 +31,13 @@ samples/demo.mc ──► token 流 → AST → 语义检查 → TAC（四元式
 | 维度 | 选定 | 
 |---|---|
 | 语言 / 构建 | C++17 + CMake ≥ 3.20 |
-| 测试 | GoogleTest + CTest + 比对脚本 | 
+| 测试 | 仓库自带 tinytest + CTest + 产物比对 |
 | 图 | Graphviz（导出 DOT，`dot -Tsvg`） | 
 | 词法 | RE → Thompson → 子集构造 → 划分细化最小化 → 表驱动扫描器（最长匹配 + 回退）|
-| 语法 | **LALR(1)**：LR(0) 项集族 + 同 core 状态合并 + 冲突消解策略  |
+| 语法 | **LALR(1)**：FIRST、LR 项集与展望符、分析表和冲突处理 |
 | 中间代码 | **只做 TAC 四元式**（标号法 + 回填），自写解释器验证 |
 | 文法扩展 | 一元负号 `-`、逻辑与 `&&`、逻辑或 `\|\|`（优先级分层实现） |
-| 排期 | 21 天冲刺（W1 词法 / W2 语法 / W3 IR 与收尾） |
+| 排期 | 8 天，按任务依赖推进，具体 DDL 见当前计划与 Issue |
 
 ---
 
@@ -41,9 +52,11 @@ samples/demo.mc ──► token 流 → AST → 语义检查 → TAC（四元式
 | Graphviz | ≥ 2.50 | 出图用 |
 | Python 3（可选） | ≥ 3.8 | 只给 `tools/` 里的覆盖率/脚本用作辅助 |
 
-GoogleTest 走 CMake `FetchContent`（首次构建需联网）。
+当前测试使用仓库自带的轻量测试框架，无需下载测试依赖。
 
 ### 3.2 生成器使用方式
+
+以下为目标使用流程，已实现的命令与产物以总进度 #11 的验收记录为准。新命令和页面完成时在对应 PR 更新本节。
 
 ```bash
 # 规则 → 分析器源码（生成的 .cpp 落到 gen/，随仓库提交并标注 generated）
@@ -106,14 +119,14 @@ mini-c/
 
 ## 5. 四人模块分工
 
-团队按 A、B、C、D 四个角色分工，具体成员与 GitHub 账号待组内确认后补充。下表列出各角色的开发责任与目标交付，具体任务按阶段建立 Issue，并记录负责人、评审人、依赖和验收条件。
+团队分工为 A（@YigariKalpas）、B（@fangluyang7-debug）、C（@iuii-8）、D（@mark03109）。下表列出各角色的开发责任与目标交付，具体 Issue 记录负责人、评审人、依赖、可先做事项与 DDL。
 
 | 角色 | 负责目录 | 交付 | 交叉 review |
 |---|---|---|---|
 | **A 词法** | `src/lexgen/`、`src/front/token.*`、`src/front/scanner.*`、`src/front/lexer_tables.h` | 规则读取、RE→NFA→DFA→最小化、扫描器生成与运行时、词法诊断；与 D 配合导出自动机图及状态数 | B 评审词法算法，D 评审集成与测试 |
 | **B 语法** | `src/parsegen/`、`src/front/parser.*`、`src/front/ast.*`、`src/front/ast_arena.*` | 文法读取、项集族、LALR 分析表、冲突报告、解析驱动、AST 构造与语法错误处理 | A 评审项集与建表，C 评审 AST 接口 |
 | **C 语义与 TAC** | `src/front/sema.*`、`src/ir/tac.*`、`src/ir/quad.*` | 符号表、语义检查、表达式与语句的 TAC 生成、控制流回填、逻辑短路、四元式格式 | B 评审语义与 AST 遍历，D 评审 TAC 执行结果 |
-| **D 运行与集成** | `src/ir/interp.*`、`src/cli/`、`src/viz/`、`tools/`、`.github/workflows/` | TAC 解释器、CLI 流水线、DOT 导出与 AST 可视化、端到端测试、CI、演示打包与材料汇总 | C 评审解释器，A 评审 CLI 与 CI |
+| **D 运行与集成** | `src/ir/interp.*`、`src/cli/`、`src/viz/`、`tools/`、`.github/workflows/` | TAC 解释器、CLI、本地演示页、AST 可视化、端到端测试、CI、演示打包与材料汇总 | C 评审解释器，A 评审 CLI 与页面 |
 
 **每人负责自己模块的单元测试、错误用例、实现说明和答辩讲解**，并使用自己的账号提交实际工作。D 维护公共测试流程、组织端到端验收、汇总设计文档和过程材料；各模块负责人提供对应测试结果、图表和协作记录。A 完成词法收尾后协助 B 验证项集与冲突处理。
 
@@ -140,6 +153,32 @@ struct Quad { std::string op; std::string a1, a2, res; };                   // �
 | 诊断 | 一律走 `Diagnostic`，禁止 `printf` 到 stderr 了事；**错误码见 §7** |
 | 临时量与标号 | TAC 的 `t1..`、`L1..` 与用户标识符分命名空间 |
 
+### 6.1 AST 子节点形状
+
+解析器构造的 AST 与手工构造的 AST 使用相同的 `kids` 约定。`StatementList` 只存在于文法中，不作为 AST 节点：`Program` 和 `Block` 的 `kids` 直接按源码顺序保存语句；空程序或空块的 `kids` 为空。
+
+| 节点 | `kids` 约定 |
+|---|---|
+| `Program`、`Block` | 直接保存语句节点，按源码顺序排列，不包一层列表节点 |
+| `VarDecl` | 固定 1 项：初始化表达式；没有初值时该项为 `nullptr` |
+| `Assign` | 固定 2 项：左值 `Ident`、右值表达式 |
+| `If` | 固定 3 项：条件、then 语句、else 语句；没有 `else` 时第 3 项为 `nullptr` |
+| `While` | 固定 2 项：条件、循环体 |
+| `Read`、`Write` | 固定 1 项：变量 `Ident` 或表达式 |
+| `Binary` | 固定 2 项：左、右操作数；运算符放在 `name` |
+| `Unary` | 固定 1 项：操作数；一元负号 `-` 放在 `name` |
+| `Ident`、`IntLit` | 没有子节点；标识符名或非负十进制数字原文放在 `name` |
+
+只有明确标为可选的槽位允许为 `nullptr`，遍历孩子时必须检查空指针。负数字面表达式保留运算符结构，例如 `-5` 表示为 `Unary(name="-")`，其唯一孩子为 `IntLit(name="5")`，不合并为 `IntLit(name="-5")`。节点的 `line/col` 仍按上表前的 1 基位置约定填写。
+
+```text
+int x;       -> VarDecl(name="x", kids=[nullptr])
+if (c) s;    -> If(kids=[c, s, nullptr])
+-5           -> Unary(name="-", kids=[IntLit(name="5")])
+```
+
+这是 B 线解析器与 C 线语义/TAC 遍历的公共契约；接口核对 Issue 为 [#4](https://github.com/YigariKalpas/tju_compliment_proj/issues/4)。
+
 ---
 
 ## 7. 错误码约定
@@ -160,10 +199,10 @@ struct Quad { std::string op; std::string a1, a2, res; };                   // �
 
 ### 8.1 分支与合并
 
-- `main` 受保护：**禁止直接 push**，只能走 PR；PR 至少 1 人 review（不是自己），CI 绿才可合。
-- 分支：`feat/<模块>-<要点>`、`fix/<问题>`、`test/<对象>`、`docs/<章节>`，存活 ≤ 3 天。
-- 合并方式：squash merge，合完删分支。
-- 每天至少一次合并到 `main`；`main` 必须随时可构建、测试可跑（**不许红着过夜**）。
+- 功能分支从最新 `develop` 创建，通过 PR 合入 `develop`；至少一位其他成员评审，CI 通过后合并。
+- `main` 通过 PR 接收阶段验收版本，保持可构建和可演示。
+- 分支使用 `feat/<模块>-<要点>`、`fix/<问题>`、`test/<对象>`、`docs/<章节>`。合并方式使用仓库允许的选项，保留作者署名和原 PR 记录。
+- 每项任务按 DDL 和依赖推进，状态在开始、受阻、提交 PR 和验收完成时更新。验收通过并合入 `develop` 后，负责人记录结果并手动关闭 Issue。
 
 ### 8.2 Commit 说明及例子
 ```
@@ -184,16 +223,17 @@ refactor(ir): 回填链改用指针数组，行为不变
 ## 为什么（关联 Issue #）
 ## 怎么测的（命令 + 输出摘要 / 截图）
 ## 影响面（接口/契约/生成物是否变化）
-## 自查：`- [ ]` 单元测试 `- [ ]` 全量 ctest `- [ ]` 文档已同步
+## 文档同步与完成记录
+# 关联任务、实际验证、下游可用产物及文档更新见仓库 PR 模板。
 ```
 
 ### 8.4 合并前查项
 
 - [ ] 有对应 Issue，PR 描述写清"改了什么/为什么/怎么测"
-- [ ] 新增或修改的行为有单测；错误路径有 `tests/errors/` 用例
-- [ ] `ctest` 全绿；`mc --selftest` 通过
+- [ ] 行为改动有对应验证，错误路径有测试；纯文档改动记录链接、日期与格式检查
+- [ ] 代码改动的相关测试通过，完整构建与 CI 通过
 - [ ] 契约（§6）若变动，三处（lexgen/parsegen/ir）同步，并通知全员
-- [ ] `gen/` 已用 `mc-gen` 重新生成（不是手改的）
+- [ ] 影响生成物时已用生成器重新生成并核对
 - [ ] 相关文档段落已更新（里程碑当天完成，不留到最后）
 - [ ] 没有提交密钥、`secrets.json`、`config.json`、构建产物
 
