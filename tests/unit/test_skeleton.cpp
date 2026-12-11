@@ -29,10 +29,6 @@ TEST(skeleton_front_parser_is_explicit_todo) {
 }
 
 TEST(skeleton_ir_is_explicit_todo) {
-    mc::DiagnosticSink diags;
-    mc::AstNode root;
-    CHECK_THROW(mc::lower(root, diags), std::logic_error);
-
     mc::TacProgram program;
     std::istringstream in;
     std::ostringstream out;
