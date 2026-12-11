@@ -1,6 +1,9 @@
 # 换行与二进制：仓库内存 LF；Windows 检出按 core.autocrlf 决定。
 * text=auto
 
+# 生成器以 LF 写出源码，固定检出换行以支持逐字节比对。
+/gen/*.gen.cpp text eol=lf
+
 # Windows 脚本按 CRLF 检出（PowerShell 5.1 对 BOM + CRLF 最稳）
 *.ps1 text eol=crlf
 *.bat text eol=crlf
