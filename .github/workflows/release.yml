@@ -1,0 +1,75 @@
+# 发布工作流：推 v* 标签时构建并打包 mc / mc-gen，创建 GitHub Release。
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: package / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 配置
+        shell: bash
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DMC_WERROR=ON
+
+      - name: 构建
+        shell: bash
+        run: cmake --build build --config Release -j 4
+
+      - name: 单元测试
+        shell: bash
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: 打包
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [ "${RUNNER_OS}" = "Windows" ]; then
+            cp build/Release/mc.exe build/Release/mc-gen.exe dist/
+            suffix=windows-amd64
+          else
+            cp build/mc build/mc-gen dist/
+            suffix=linux-amd64
+          fi
+          cp README.md dist/
+          tar -czf "mini-c-${GITHUB_REF_NAME}-${suffix}.tar.gz" -C dist .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.os }}
+          path: mini-c-*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: publish release
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: package-*
+          merge-multiple: true
+
+      - name: 创建 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" artifacts/*.tar.gz \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes

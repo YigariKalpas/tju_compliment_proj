@@ -24,7 +24,9 @@ bool& currentFailed() {
 
 }  // namespace
 
-void add(const char* name, Fn fn) { cases().push_back(Case{name, fn}); }
+void add(const char* name, Fn fn) {
+    cases().push_back(Case{name, fn});
+}
 
 void recordFailure(const std::string& what, const char* file, int line) {
     currentFailed() = true;
@@ -57,4 +59,6 @@ int runAll() {
 
 }  // namespace tt
 
-int main() { return tt::runAll(); }
+int main() {
+    return tt::runAll();
+}

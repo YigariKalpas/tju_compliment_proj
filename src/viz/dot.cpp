@@ -11,11 +11,20 @@ std::string escape(std::string_view text) {
     out.reserve(text.size() + 8);
     for (char c : text) {
         switch (c) {
-            case '"':  out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n";  break;
-            case '\r': break;
-            default:   out += c;      break;
+        case '"':
+            out += "\\\"";
+            break;
+        case '\\':
+            out += "\\\\";
+            break;
+        case '\n':
+            out += "\\n";
+            break;
+        case '\r':
+            break;
+        default:
+            out += c;
+            break;
         }
     }
     return out;
@@ -32,12 +41,14 @@ std::string to_dot(const DotGraph& graph) {
 
     for (const DotNode& node : graph.nodes) {
         out += "  \"" + escape(node.id) + "\" [label=\"" + escape(node.label) + "\"";
-        if (node.doubleCircle) out += ", shape=doublecircle";
+        if (node.doubleCircle)
+            out += ", shape=doublecircle";
         out += "];\n";
     }
     for (const DotEdge& edge : graph.edges) {
         out += "  \"" + escape(edge.from) + "\" -> \"" + escape(edge.to) + "\"";
-        if (!edge.label.empty()) out += " [label=\"" + escape(edge.label) + "\"]";
+        if (!edge.label.empty())
+            out += " [label=\"" + escape(edge.label) + "\"]";
         out += ";\n";
     }
     out += "}\n";

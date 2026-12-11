@@ -5,16 +5,11 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "front/parser.h"
 #include "front/sema.h"
 #include "ir/interp.h"
 #include "ir/tac.h"
-#include "lexgen/lexgen.h"
 #include "parsegen/parsegen.h"
-
-TEST(skeleton_lexgen_is_explicit_todo) {
-    mc::DiagnosticSink diags;
-    CHECK_THROW(mc::lexgen::generate("specs/mini-c.lex", "gen", diags), std::logic_error);
-}
 
 TEST(skeleton_parsegen_is_explicit_todo) {
     mc::DiagnosticSink diags;
@@ -25,6 +20,12 @@ TEST(skeleton_sema_is_explicit_todo) {
     mc::DiagnosticSink diags;
     mc::AstNode root;
     CHECK_THROW(mc::check(root, diags), std::logic_error);
+}
+
+TEST(skeleton_front_parser_is_explicit_todo) {
+    mc::DiagnosticSink diags;
+    mc::AstArena arena;
+    CHECK_THROW(mc::parse("int n;", diags, arena), std::logic_error);
 }
 
 TEST(skeleton_ir_is_explicit_todo) {

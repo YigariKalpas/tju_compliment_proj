@@ -11,8 +11,12 @@ namespace {
 
 constexpr std::size_t kWordBits = 64;
 
-std::size_t wordIndex(std::size_t i) { return i / kWordBits; }
-std::size_t bitIndex(std::size_t i) { return i % kWordBits; }
+std::size_t wordIndex(std::size_t i) {
+    return i / kWordBits;
+}
+std::size_t bitIndex(std::size_t i) {
+    return i % kWordBits;
+}
 
 // 可移植的 popcount（不用内建指令：MSVC / GCC / Clang 行为一致，且不需要 -mpopcnt）。
 std::size_t popcount64(std::uint64_t x) {
@@ -40,22 +44,26 @@ BitSet::BitSet(std::size_t nbits) : nbits_(nbits) {
 }
 
 void BitSet::add(std::size_t i) {
-    if (i >= nbits_) resize(i + 1);
+    if (i >= nbits_)
+        resize(i + 1);
     words_[wordIndex(i)] |= (std::uint64_t{1} << bitIndex(i));
 }
 
 void BitSet::remove(std::size_t i) {
-    if (i >= nbits_) return;
+    if (i >= nbits_)
+        return;
     words_[wordIndex(i)] &= ~(std::uint64_t{1} << bitIndex(i));
 }
 
 bool BitSet::test(std::size_t i) const {
-    if (i >= nbits_) return false;
+    if (i >= nbits_)
+        return false;
     return ((words_[wordIndex(i)] >> bitIndex(i)) & 1ULL) != 0;
 }
 
 void BitSet::reset() {
-    for (auto& w : words_) w = 0;
+    for (auto& w : words_)
+        w = 0;
 }
 
 void BitSet::resize(std::size_t nbits) {
@@ -65,21 +73,26 @@ void BitSet::resize(std::size_t nbits) {
 }
 
 BitSet& BitSet::operator|=(const BitSet& rhs) {
-    if (rhs.nbits_ > nbits_) resize(rhs.nbits_);
-    for (std::size_t i = 0; i < rhs.words_.size(); ++i) words_[i] |= rhs.words_[i];
+    if (rhs.nbits_ > nbits_)
+        resize(rhs.nbits_);
+    for (std::size_t i = 0; i < rhs.words_.size(); ++i)
+        words_[i] |= rhs.words_[i];
     return *this;
 }
 
 BitSet& BitSet::operator&=(const BitSet& rhs) {
     const std::size_t n = std::min(words_.size(), rhs.words_.size());
-    for (std::size_t i = 0; i < n; ++i) words_[i] &= rhs.words_[i];
-    for (std::size_t i = n; i < words_.size(); ++i) words_[i] = 0;
+    for (std::size_t i = 0; i < n; ++i)
+        words_[i] &= rhs.words_[i];
+    for (std::size_t i = n; i < words_.size(); ++i)
+        words_[i] = 0;
     return *this;
 }
 
 std::size_t BitSet::count() const {
     std::size_t total = 0;
-    for (const auto w : words_) total += popcount64(w);
+    for (const auto w : words_)
+        total += popcount64(w);
     return total;
 }
 
@@ -121,7 +134,8 @@ bool BitSet::operator==(const BitSet& rhs) const {
     for (std::size_t i = 0; i < n; ++i) {
         const std::uint64_t a = i < words_.size() ? words_[i] : 0;
         const std::uint64_t b = i < rhs.words_.size() ? rhs.words_[i] : 0;
-        if (a != b) return false;
+        if (a != b)
+            return false;
     }
     return true;
 }

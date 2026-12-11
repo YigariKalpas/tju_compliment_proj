@@ -1,0 +1,118 @@
+#include "tinytest.h"
+
+#include <climits>
+#include <string>
+#include <vector>
+
+#include "front/scanner.h"
+
+namespace {
+
+std::vector<mc::Token> scan_all(const std::string& source, mc::DiagnosticSink& diags) {
+    const auto scanner = mc::make_scanner(source, diags);
+    std::vector<mc::Token> tokens;
+    for (;;) {
+        mc::Token token = scanner->next();
+        const bool eof = token.kind == mc::TokenKind::Eof;
+        tokens.push_back(std::move(token));
+        if (eof)
+            break;
+    }
+    return tokens;
+}
+
+}  // namespace
+
+TEST(scanner_basic_tokens_and_positions) {
+    mc::DiagnosticSink diags;
+    const std::vector<mc::Token> tokens = scan_all("int n;\n", diags);
+    CHECK_EQ(tokens.size(), static_cast<std::size_t>(4));
+    CHECK_EQ(static_cast<int>(tokens[0].kind), static_cast<int>(mc::TokenKind::KwInt));
+    CHECK_EQ(tokens[0].line, 1);
+    CHECK_EQ(tokens[0].col, 1);
+    CHECK_EQ(static_cast<int>(tokens[1].kind), static_cast<int>(mc::TokenKind::Ident));
+    CHECK_EQ(tokens[1].lexeme, std::string("n"));
+    CHECK_EQ(tokens[1].line, 1);
+    CHECK_EQ(tokens[1].col, 5);
+    CHECK_EQ(static_cast<int>(tokens[2].kind), static_cast<int>(mc::TokenKind::Semi));
+    CHECK_EQ(static_cast<int>(tokens[3].kind), static_cast<int>(mc::TokenKind::Eof));
+    CHECK_EQ(tokens[3].line, 2);
+    CHECK_EQ(tokens[3].col, 1);
+    CHECK(!diags.hasErrors());
+}
+
+TEST(scanner_longest_match_wins) {
+    mc::DiagnosticSink diags;
+    const std::vector<mc::Token> tokens = scan_all("a<=b==c<d=e&&f||g;", diags);
+    const std::vector<mc::TokenKind> expected = {
+        mc::TokenKind::Ident, mc::TokenKind::Le,   mc::TokenKind::Ident, mc::TokenKind::Eq,
+        mc::TokenKind::Ident, mc::TokenKind::Lt,   mc::TokenKind::Ident, mc::TokenKind::Assign,
+        mc::TokenKind::Ident, mc::TokenKind::Land, mc::TokenKind::Ident, mc::TokenKind::Lor,
+        mc::TokenKind::Ident, mc::TokenKind::Semi, mc::TokenKind::Eof,
+    };
+    CHECK_EQ(tokens.size(), expected.size());
+    for (std::size_t i = 0; i < expected.size() && i < tokens.size(); ++i) {
+        CHECK_EQ(static_cast<int>(tokens[i].kind), static_cast<int>(expected[i]));
+    }
+}
+
+TEST(scanner_skips_comments_and_whitespace) {
+    mc::DiagnosticSink diags;
+    const std::vector<mc::Token> tokens = scan_all("// 注释\n\tint n;\n", diags);
+    CHECK_EQ(static_cast<int>(tokens[0].kind), static_cast<int>(mc::TokenKind::KwInt));
+    CHECK_EQ(tokens[0].line, 2);
+    CHECK_EQ(tokens[0].col, 2);  // 制表符按一个字符计
+    CHECK(!diags.hasErrors());
+}
+
+TEST(scanner_remaps_keywords) {
+    mc::DiagnosticSink diags;
+    const std::vector<mc::Token> tokens = scan_all("if else while read write int", diags);
+    CHECK_EQ(static_cast<int>(tokens[0].kind), static_cast<int>(mc::TokenKind::KwIf));
+    CHECK_EQ(static_cast<int>(tokens[1].kind), static_cast<int>(mc::TokenKind::KwElse));
+    CHECK_EQ(static_cast<int>(tokens[2].kind), static_cast<int>(mc::TokenKind::KwWhile));
+    CHECK_EQ(static_cast<int>(tokens[3].kind), static_cast<int>(mc::TokenKind::KwRead));
+    CHECK_EQ(static_cast<int>(tokens[4].kind), static_cast<int>(mc::TokenKind::KwWrite));
+    CHECK_EQ(static_cast<int>(tokens[5].kind), static_cast<int>(mc::TokenKind::KwInt));
+    // 大小写敏感：Int 仍是标识符
+    mc::DiagnosticSink diags2;
+    const std::vector<mc::Token> other = scan_all("Int", diags2);
+    CHECK_EQ(static_cast<int>(other[0].kind), static_cast<int>(mc::TokenKind::Ident));
+}
+
+TEST(scanner_reports_illegal_char) {
+    mc::DiagnosticSink diags;
+    const std::vector<mc::Token> tokens = scan_all("@", diags);
+    CHECK_EQ(static_cast<int>(tokens[0].kind), static_cast<int>(mc::TokenKind::Error));
+    CHECK_EQ(tokens[0].line, 1);
+    CHECK_EQ(tokens[0].col, 1);
+    CHECK_EQ(diags.errorCount(), static_cast<std::size_t>(1));
+    CHECK_EQ(diags.all().front().code, std::string("E1001"));
+}
+
+TEST(scanner_reports_non_ascii_ident) {
+    mc::DiagnosticSink diags;
+    const std::vector<mc::Token> tokens = scan_all("变量", diags);
+    CHECK_EQ(static_cast<int>(tokens[0].kind), static_cast<int>(mc::TokenKind::Error));
+    CHECK_EQ(diags.errorCount(), static_cast<std::size_t>(2));
+    CHECK_EQ(diags.all().front().code, std::string("E1004"));
+    CHECK_EQ(diags.all().front().line, 1);
+    CHECK_EQ(diags.all().front().column, 1);  // 列按字符计，不按字节
+    CHECK_EQ(diags.all().back().column, 2);
+}
+
+TEST(scanner_warns_on_number_overflow) {
+    mc::DiagnosticSink diags;
+    const std::vector<mc::Token> tokens = scan_all("2147483648;", diags);
+    CHECK_EQ(static_cast<int>(tokens[0].kind), static_cast<int>(mc::TokenKind::Number));
+    CHECK_EQ(tokens[0].ival, INT_MAX);
+    CHECK_EQ(diags.warningCount(), static_cast<std::size_t>(1));
+    CHECK_EQ(diags.all().front().code, std::string("W1003"));
+}
+
+TEST(scanner_eof_is_repeatable) {
+    mc::DiagnosticSink diags;
+    const auto scanner = mc::make_scanner("", diags);
+    CHECK_EQ(static_cast<int>(scanner->next().kind), static_cast<int>(mc::TokenKind::Eof));
+    CHECK_EQ(static_cast<int>(scanner->next().kind), static_cast<int>(mc::TokenKind::Eof));
+}

@@ -10,18 +10,18 @@ namespace mc {
 // 只保留语义节点：文法的 OrExpr/AndExpr/RelExpr/AddExpr/Term/Factor 层在构造 AST 时
 // 收敛成 Binary（name 记运算符），否则 AST 会带满"中间非终结符"，违反 §6 的纯净要求。
 enum class NodeKind {
-    Program,   // kids = StatementList
-    Block,     // { ... }
-    VarDecl,   // name = 变量名；kids[0] = 初值表达式（可空）
-    Assign,    // kids[0] = 左值 Ident，kids[1] = 右值
-    If,        // kids[0] = 条件，kids[1] = then，kids[2] = else（可空）
-    While,     // kids[0] = 条件，kids[1] = 循环体
-    Read,      // kids[0] = Ident
-    Write,     // kids[0] = 表达式
-    Binary,    // name = "+" "-" "*" "/" "<" ">" "<=" ">=" "==" "!=" "&&" "||"
-    Unary,     // name = "-"（一元负号，[扩展]）
-    Ident,     // name = 标识符
-    IntLit,    // name = 十进制原文；ival 落在 name 里由 IR 阶段再解析（TODO B）
+    Program,  // kids = StatementList
+    Block,    // { ... }
+    VarDecl,  // name = 变量名；kids[0] = 初值表达式（可空）
+    Assign,   // kids[0] = 左值 Ident，kids[1] = 右值
+    If,       // kids[0] = 条件，kids[1] = then，kids[2] = else（可空）
+    While,    // kids[0] = 条件，kids[1] = 循环体
+    Read,     // kids[0] = Ident
+    Write,    // kids[0] = 表达式
+    Binary,   // name = "+" "-" "*" "/" "<" ">" "<=" ">=" "==" "!=" "&&" "||"
+    Unary,    // name = "-"（一元负号，[扩展]）
+    Ident,    // name = 标识符
+    IntLit,   // name = 十进制原文；ival 落在 name 里由 IR 阶段再解析（TODO B）
 };
 
 struct AstNode {
@@ -36,5 +36,8 @@ const char* to_string(NodeKind kind);
 
 // 位置缺失的节点不得进树（README §6 硬约束；selftest/单测据此断言）。
 bool has_location(const AstNode& node);
+
+// AST dump（黄金文件 .expected.ast 按此比对）：每层缩进 2 空格，行形如 `Binary + (1:1)`。
+std::string dump(const AstNode& node, int indent = 0);
 
 }  // namespace mc

@@ -3,6 +3,7 @@
 #include <string>
 
 #include "front/ast.h"
+#include "front/ast_arena.h"
 
 TEST(ast_node_kind_names_are_stable) {
     CHECK_EQ(std::string(mc::to_string(mc::NodeKind::Program)), std::string("Program"));
@@ -49,4 +50,18 @@ TEST(ast_node_shape_matches_contract) {
     CHECK_EQ(parent.kids.size(), static_cast<std::size_t>(2));
     CHECK_EQ(parent.name, std::string("+"));
     CHECK_EQ(parent.kids[1]->name, std::string("2"));
+}
+
+TEST(ast_dump_is_indented_tree) {
+    mc::AstArena arena;
+    mc::AstNode* program = arena.make(mc::NodeKind::Program, 1, 1);
+    mc::AstNode* binary = arena.make(mc::NodeKind::Binary, 1, 1, "+");
+    binary->kids.push_back(arena.make(mc::NodeKind::IntLit, 1, 1, "1"));
+    binary->kids.push_back(arena.make(mc::NodeKind::IntLit, 1, 5, "2"));
+    program->kids.push_back(binary);
+
+    CHECK_EQ(mc::dump(*program), std::string("Program (1:1)\n"
+                                             "  Binary + (1:1)\n"
+                                             "    IntLit 1 (1:1)\n"
+                                             "    IntLit 2 (1:5)\n"));
 }

@@ -29,14 +29,17 @@ constexpr const char* kUseBeforeAssign = "W2001";
 constexpr const char* kDivideByZero = "W2002";
 constexpr const char* kUnusedVariable = "W2003";
 
+// 生成器输入错误（构建期工具，不属于源码诊断）
+constexpr const char* kGeneratorInput = "E9001";
+
 }  // namespace codes
 
 struct Diagnostic {
     Level level = Level::Error;
-    std::string code;       // 见 codes::*
-    std::string message;    // 中文，指点怎么改
-    int line = 0;           // 1 基；0 表示不适用
-    int column = 0;         // 1 基
+    std::string code;     // 见 codes::*
+    std::string message;  // 中文，指点怎么改
+    int line = 0;         // 1 基；0 表示不适用
+    int column = 0;       // 1 基
 
     bool isError() const { return level == Level::Error; }
 

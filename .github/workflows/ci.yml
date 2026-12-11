@@ -1,0 +1,100 @@
+# 构建与测试矩阵 + 格式门。任何一组红即不可合（README §8.4）。
+# 本地等价检查：.\tools\ci.ps1
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build / ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-gcc
+            os: ubuntu-latest
+            cc: gcc
+            cxx: g++
+            generator: Unix Makefiles
+          - name: linux-clang
+            os: ubuntu-latest
+            cc: clang
+            cxx: clang++
+            generator: Unix Makefiles
+          - name: macos-clang
+            os: macos-latest
+            cc: clang
+            cxx: clang++
+            generator: ""
+          - name: windows-msvc
+            os: windows-latest
+            cc: ""
+            cxx: ""
+            generator: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 配置
+        shell: bash
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+          MC_GENERATOR: ${{ matrix.generator }}
+        run: |
+          set -euo pipefail
+          args=(-S . -B build -DCMAKE_BUILD_TYPE=Release -DMC_WERROR=ON)
+          if [ -n "${MC_GENERATOR}" ]; then
+            args+=(-G "${MC_GENERATOR}")
+          fi
+          cmake "${args[@]}"
+
+      - name: 构建
+        shell: bash
+        run: cmake --build build --config Release -j 4
+
+      - name: 单元测试
+        shell: bash
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: 自检与生成器冒烟
+        shell: bash
+        run: |
+          set -euo pipefail
+          mc=$(find build -maxdepth 3 -type f \( -name mc -o -name mc.exe \) | head -n 1)
+          mcgen=$(find build -maxdepth 3 -type f \( -name mc-gen -o -name mc-gen.exe \) | head -n 1)
+          "$mc" --selftest
+          "$mcgen" --version
+
+  format:
+    name: format / clang-format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      # 版本必须与 .clang-format 的约定一致：钉死 23.1.5，升级需单独 PR。
+      - name: 安装 clang-format
+        run: python -m pip install --disable-pip-version-check clang-format==23.1.5
+
+      - name: 检查格式漂移
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(git ls-files 'src/**/*.cpp' 'src/**/*.h' 'tests/**/*.cpp' 'tests/**/*.h')
+          echo "检查 ${#files[@]} 个文件"
+          clang-format --dry-run --Werror "${files[@]}"

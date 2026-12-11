@@ -14,14 +14,13 @@ constexpr const char* kName = "mc";
 constexpr const char* kVersion = "0.1.0-skeleton";
 
 void printUsage() {
-    std::printf(
-        "%s %s —— mini-C 编译器生成器\n\n"
-        "用法:\n"
-        "  %s --version     打印版本与环境信息\n"
-        "  %s --selftest    运行内置自检（不读文件、不联网）\n"
-        "  %s --help        本帮助\n\n"
-        "骨架阶段尚未接入编译流水线；规则文件与文法见 specs/。\n",
-        kName, kVersion, kName, kName, kName);
+    std::printf("%s %s —— mini-C 编译器生成器\n\n"
+                "用法:\n"
+                "  %s --version     打印版本与环境信息\n"
+                "  %s --selftest    运行内置自检（不读文件、不联网）\n"
+                "  %s --help        本帮助\n\n"
+                "骨架阶段尚未接入编译流水线；规则文件与文法见 specs/。\n",
+                kName, kVersion, kName, kName, kName);
 }
 
 // 自检只使用公开接口，且不依赖网络/文件系统 —— CI 与现场演示都能跑。
@@ -67,7 +66,8 @@ int main(int argc, char** argv) {
         std::printf("C++ 标准: %ld\n", static_cast<long>(__cplusplus));
         return 0;
     }
-    if (arg == "--selftest") return runSelfTest();
+    if (arg == "--selftest")
+        return runSelfTest();
     if (arg == "--help" || arg == "-h") {
         printUsage();
         return 0;

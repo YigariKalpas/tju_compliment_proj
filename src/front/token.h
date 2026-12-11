@@ -51,6 +51,9 @@ struct Token {
 // 诊断文案用：关键字返回源码拼写（"int"），运算符返回符号（"<="），其余返回大写 TOKEN 名。
 const char* to_string(TokenKind kind);
 
+// 词法 dump 的一行（黄金文件 .expected.tokens 按此比对）：`行:列 TOKEN [词素]`。
+std::string format(const Token& token);
+
 // 关键字先按 IDENT 扫描、再查表改判（README §1 流程要求）。大小写敏感。
 std::optional<TokenKind> keyword_kind(std::string_view text);
 
