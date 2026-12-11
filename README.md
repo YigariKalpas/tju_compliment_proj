@@ -153,6 +153,32 @@ struct Quad { std::string op; std::string a1, a2, res; };                   // �
 | 诊断 | 一律走 `Diagnostic`，禁止 `printf` 到 stderr 了事；**错误码见 §7** |
 | 临时量与标号 | TAC 的 `t1..`、`L1..` 与用户标识符分命名空间 |
 
+### 6.1 AST 子节点形状
+
+解析器构造的 AST 与手工构造的 AST 使用相同的 `kids` 约定。`StatementList` 只存在于文法中，不作为 AST 节点：`Program` 和 `Block` 的 `kids` 直接按源码顺序保存语句；空程序或空块的 `kids` 为空。
+
+| 节点 | `kids` 约定 |
+|---|---|
+| `Program`、`Block` | 直接保存语句节点，按源码顺序排列，不包一层列表节点 |
+| `VarDecl` | 固定 1 项：初始化表达式；没有初值时该项为 `nullptr` |
+| `Assign` | 固定 2 项：左值 `Ident`、右值表达式 |
+| `If` | 固定 3 项：条件、then 语句、else 语句；没有 `else` 时第 3 项为 `nullptr` |
+| `While` | 固定 2 项：条件、循环体 |
+| `Read`、`Write` | 固定 1 项：变量 `Ident` 或表达式 |
+| `Binary` | 固定 2 项：左、右操作数；运算符放在 `name` |
+| `Unary` | 固定 1 项：操作数；一元负号 `-` 放在 `name` |
+| `Ident`、`IntLit` | 没有子节点；标识符名或非负十进制数字原文放在 `name` |
+
+只有明确标为可选的槽位允许为 `nullptr`，遍历孩子时必须检查空指针。负数字面表达式保留运算符结构，例如 `-5` 表示为 `Unary(name="-")`，其唯一孩子为 `IntLit(name="5")`，不合并为 `IntLit(name="-5")`。节点的 `line/col` 仍按上表前的 1 基位置约定填写。
+
+```text
+int x;       -> VarDecl(name="x", kids=[nullptr])
+if (c) s;    -> If(kids=[c, s, nullptr])
+-5           -> Unary(name="-", kids=[IntLit(name="5")])
+```
+
+这是 B 线解析器与 C 线语义/TAC 遍历的公共契约；接口核对 Issue 为 [#4](https://github.com/YigariKalpas/tju_compliment_proj/issues/4)。
+
 ---
 
 ## 7. 错误码约定
