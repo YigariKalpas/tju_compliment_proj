@@ -116,3 +116,24 @@ TEST(scanner_eof_is_repeatable) {
     CHECK_EQ(static_cast<int>(scanner->next().kind), static_cast<int>(mc::TokenKind::Eof));
     CHECK_EQ(static_cast<int>(scanner->next().kind), static_cast<int>(mc::TokenKind::Eof));
 }
+
+TEST(scanner_dump_does_not_repeat_operator_lexeme) {
+    // 关键字/运算符的 to_string 已是源码拼写，dump 不应再拼一遍 lexeme。
+    mc::DiagnosticSink diags;
+    const auto scanner = mc::make_scanner("int n<=42;@", diags);
+    std::vector<std::string> lines;
+    for (;;) {
+        const mc::Token token = scanner->next();
+        lines.push_back(mc::format(token));
+        if (token.kind == mc::TokenKind::Eof)
+            break;
+    }
+    CHECK_EQ(lines.size(), static_cast<std::size_t>(7));
+    CHECK_EQ(lines[0], std::string("1:1 int"));
+    CHECK_EQ(lines[1], std::string("1:5 IDENT n"));
+    CHECK_EQ(lines[2], std::string("1:6 <="));
+    CHECK_EQ(lines[3], std::string("1:8 NUMBER 42"));
+    CHECK_EQ(lines[4], std::string("1:10 ;"));
+    CHECK_EQ(lines[5], std::string("1:11 <非法字符> @"));
+    CHECK_EQ(lines[6], std::string("1:12 <eof>"));
+}
