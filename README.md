@@ -146,7 +146,7 @@ struct Quad { std::string op; std::string a1, a2, res; };                   // �
 | 约定 | 说明 |
 |---|---|
 | 位置信息 | **每个 token、每个 AST 节点都必须带 `line/col`**（1 基）。没有位置信息的节点不允许进树 |
-| token 形态 | `IDENT/NUMBER` 保留 `lexeme`；关键字与运算符只保留 `kind` |
+| token 形态 | 所有 token 保留 `lexeme`（原文）；解析只依赖 `kind`，`lexeme` 用于诊断与 dump |
 | AST 纯净 | 不含文法变换痕迹（项集/合并产生的辅助结构不得出现在 AST 里） |
 | AST 所有权 | 节点由 `AstArena` 统一分配与释放；解析器不手动 `delete`，指针在 arena 生命周期内稳定 |
 | TAC 文本格式 | 由 `format(const Quad&)` 决定（`t1 = a + b`、`L1:`、`ifFalse t1 goto L2`），黄金文件按此比对 |
@@ -185,7 +185,7 @@ if (c) s;    -> If(kids=[c, s, nullptr])
 
 | 前缀 | 类别 | 例 |
 |---|---|---|
-| `E1xxx` | 词法错误 | `E1001` 非法字符、`E1002` 未闭合注释 |
+| `E1xxx` | 词法错误 | `E1001` 非法字符、`E1002` 未闭合注释（块注释未实现，暂不可达） |
 | `E2xxx` | 语义错误 | `E2001` 重复定义、`E2002` 使用未声明、`E2003` read 参数非标识符 |
 | `E3xxx` | 语法错误 | `E3001` 期望 token 不匹配、`E3002` 意外文件结束 |
 | `W2xxx` | 语义警告 | `W2001` 使用前未赋值、`W2002` 除零常量、`W2003` 未使用变量 |
