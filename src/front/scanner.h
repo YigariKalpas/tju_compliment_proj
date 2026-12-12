@@ -16,7 +16,7 @@ public:
 
     virtual Token next() = 0;
 
-    // 当前扫描位置（1 基），用于没有 token 位置的诊断（如未闭合注释定位到起始行）。
+    // next() 返回后，line()/column() 指向下一个尚未消费的字符（1 基）；到 Eof 后保持不变。
     virtual int line() const = 0;
     virtual int column() const = 0;
 };
