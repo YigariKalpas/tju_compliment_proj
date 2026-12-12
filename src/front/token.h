@@ -8,7 +8,8 @@
 
 namespace mc {
 
-// 与 specs/mini-c.lex 的 TOKEN 名一一对应（DFA 用内部枚举，导出时再映射成正则表里的名字）。
+// 对应 specs/mini-c.lex 的 token 集合：枚举用 CamelCase，规则名（IDENT/NUMBER 等）由 codegen 映射；
+// WS/COMMENT 为 skip，不进入枚举。
 enum class TokenKind {
     KwInt,
     KwIf,
