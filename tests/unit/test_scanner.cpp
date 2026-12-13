@@ -137,3 +137,26 @@ TEST(scanner_dump_does_not_repeat_operator_lexeme) {
     CHECK_EQ(lines[5], std::string("1:11 <非法字符> @"));
     CHECK_EQ(lines[6], std::string("1:12 <eof>"));
 }
+
+TEST(scanner_dump_keeps_identifier_lexeme_when_name_matches_token_label) {
+    // 回归：标识符词素恰好等于 TOKEN 显示名（IDENT）时，format 仍须输出词素。
+    mc::DiagnosticSink diags;
+    const auto scanner = mc::make_scanner("int IDENT; write(IDENT);", diags);
+    std::vector<std::string> lines;
+    for (;;) {
+        const mc::Token token = scanner->next();
+        lines.push_back(mc::format(token));
+        if (token.kind == mc::TokenKind::Eof)
+            break;
+    }
+    CHECK_EQ(lines.size(), static_cast<std::size_t>(9));
+    CHECK_EQ(lines[0], std::string("1:1 int"));
+    CHECK_EQ(lines[1], std::string("1:5 IDENT IDENT"));
+    CHECK_EQ(lines[2], std::string("1:10 ;"));
+    CHECK_EQ(lines[3], std::string("1:12 write"));
+    CHECK_EQ(lines[4], std::string("1:17 ("));
+    CHECK_EQ(lines[5], std::string("1:18 IDENT IDENT"));
+    CHECK_EQ(lines[6], std::string("1:23 )"));
+    CHECK_EQ(lines[7], std::string("1:24 ;"));
+    CHECK_EQ(lines[8], std::string("1:25 <eof>"));
+}

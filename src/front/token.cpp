@@ -67,8 +67,10 @@ const char* to_string(TokenKind kind) {
 std::string format(const Token& token) {
     std::string out = std::to_string(token.line) + ":" + std::to_string(token.col) + " ";
     out += to_string(token.kind);
-    // 关键字/运算符的 kind 拼写已由 to_string 给出，避免重复输出同一段词素。
-    if (!token.lexeme.empty() && token.lexeme != to_string(token.kind)) {
+    // 只有标识符/数字/错误带词素；关键字与运算符的 TOKEN 名已是源码拼写，不重复。
+    const bool keeps_lexeme =
+        token.kind == TokenKind::Ident || token.kind == TokenKind::Number || token.kind == TokenKind::Error;
+    if (keeps_lexeme && !token.lexeme.empty()) {
         out += " ";
         out += token.lexeme;
     }
