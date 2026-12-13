@@ -57,6 +57,7 @@ struct Token {
 const char* to_string(TokenKind kind);
 
 // 词法 dump 的一行（黄金文件 .expected.tokens 按此比对）：`行:列 TOKEN [词素]`。
+// Ident/Number/Error 保留词素；关键字与运算符不重复源码拼写。
 std::string format(const Token& token);
 
 // 关键字先按 IDENT 扫描、再查表改判（README §1 流程要求）。大小写敏感。
