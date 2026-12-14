@@ -76,8 +76,37 @@ TEST(lr_items_keep_distinct_lookaheads_and_dot_positions) {
     CHECK_THROW(format_first(g, 2, {{g.start}, false}), std::invalid_argument);
 }
 
+TEST(lr_first_initializes_terminals_including_augmented_eof) {
+    const auto aug = augment(fixture("nullable"));
+    const auto first = initial_first(aug.grammar);
+    CHECK_EQ(first.size(), aug.grammar.symbols.size());
+    for (SymbolId id = 0; id < first.size(); ++id) {
+        CHECK(!first[id].nullable);
+        if (aug.grammar.symbols[id].terminal)
+            CHECK(first[id].tokens == std::set<SymbolId>{id});
+        else
+            CHECK(first[id].tokens.empty());
+    }
+    CHECK_EQ(format_first(aug.grammar, aug.eof, first[aug.eof]), "FIRST $ $");
+}
+
+TEST(lr_first_tracks_token_and_nullable_changes_separately) {
+    FirstSet first;
+    CHECK(!first.include({}));
+    CHECK(first.include({{1}, false}));
+    CHECK(!first.include({{1}, false}));
+    // 只新增 ε 也要触发下一轮；后续的非空候选式不能抹掉它。
+    CHECK(first.include({{}, true}));
+    CHECK(!first.include({{}, true}));
+    CHECK(first.include({{0, 1}, false}));
+    CHECK(first.nullable);
+    CHECK_EQ(first.tokens.size(), 2u);
+    CHECK(!first.include({{0, 1}, true}));
+}
+
 TEST(lr_all_hand_examples_are_readable) {
-    for (const auto* name : {"nullable", "suffix", "merge", "cycle", "shift-conflict", "reduce-conflict"}) {
+    for (const auto* name : {"nullable", "suffix", "merge", "cycle", "shift-conflict", "reduce-conflict",
+                             "prefix", "only-empty", "no-base"}) {
         const auto source = fixture(name);
         const auto result = augment(source);
         CHECK_EQ(result.grammar.productions.at(result.startRule).rhs.at(0), source.start);

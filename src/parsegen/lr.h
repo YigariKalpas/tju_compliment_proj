@@ -19,7 +19,13 @@ AugmentedGrammar augment(const Grammar& input);
 struct FirstSet {
     std::set<SymbolId> tokens;
     bool nullable = false;  // ε 不分配符号编号
+
+    // 并入一个完整候选式的结果。仅当本集合实际扩大时返回 true。
+    bool include(const FirstSet& alternative);
 };
+
+// 表的下标沿用 SymbolId。初始时只有终结符有已知的 FIRST。
+std::vector<FirstSet> initial_first(const Grammar& grammar);
 
 struct LRItem {
     std::size_t rule;

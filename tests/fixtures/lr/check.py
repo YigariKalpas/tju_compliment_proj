@@ -6,6 +6,8 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[3]
 STAGES = ("first", "lr1", "lalr", "table")
+STATEMENT = "IDENT int if while read write LBRACE"
+EXPRESSION = "IDENT NUMBER MINUS LPAREN"
 # 每一行给出 FIRST、规范 LR(1) 状态数和合并后状态数。
 CASES = {
     "nullable": ({"S": "a b", "A": "a ε"}, 5, 5),
@@ -14,9 +16,18 @@ CASES = {
     "merge": ({"S": "c d", "C": "c d"}, 10, 7),
     "reduce-conflict": ({"S": "a b", "A": "c", "B": "c"}, 14, 13),
     "shift-conflict": ({"E": "id"}, 5, 5),
-    "mini-c": ({"Program": "IDENT int if while read write LBRACE ε",
-                "Statement": "IDENT int if while read write LBRACE",
-                "Expr": "IDENT NUMBER MINUS LPAREN"}, 283, 84),
+    "mini-c": ({"Program": STATEMENT + " ε", "StatementList": STATEMENT + " ε",
+                "Statement": STATEMENT, "VarDecl": "int", "AssignStmt": "IDENT",
+                "CompoundStmt": "LBRACE", "IfStmt": "if", "WhileStmt": "while",
+                "ReadStmt": "read", "WriteStmt": "write", "Expr": EXPRESSION,
+                "OrExpr": EXPRESSION, "AndExpr": EXPRESSION, "RelExpr": EXPRESSION,
+                "AddExpr": EXPRESSION, "Term": EXPRESSION, "Factor": EXPRESSION}, 283, 84),
+}
+# 只检查集合与可空性，不假定这些文法能成功建表。
+FIRST_ONLY = {
+    "prefix": {"S": "a b c", "A": "a ε", "B": "b ε", "C": "c"},
+    "only-empty": {"S": "ε", "A": "ε", "B": "ε"},
+    "no-base": {"S": "x", "A": "", "B": ""},
 }
 
 
@@ -33,8 +44,14 @@ def check_first(name, lines):
             if symbol in actual or len(set(values)) != len(values):
                 raise ValueError(f"重复的 FIRST 行或元素 {line}")
             actual[symbol] = set(values)
-    for symbol, tokens in CASES[name][0].items():
-        expect(f"FIRST({symbol})", actual.get(symbol), set(tokens.split()))
+    expected = FIRST_ONLY[name] if name in FIRST_ONLY else CASES[name][0]
+    expect("非终结符列表", sorted(actual), sorted(expected))
+    for symbol, tokens in expected.items():
+        wanted = set(tokens.split())
+        missing = sorted(wanted - actual[symbol])
+        extra = sorted(actual[symbol] - wanted)
+        if missing or extra:
+            raise ValueError(f"FIRST({symbol}) 缺少 {missing}，多出 {extra}")
 
 
 def read_states(lines, count):
@@ -163,9 +180,12 @@ if __name__ == "__main__":
     parser.add_argument("--stage", choices=STAGES, help="只检查指定阶段，默认全部")
     args = parser.parse_args()
     for stage in ([args.stage] if args.stage else STAGES):
-        for name in CASES:
+        names = list(CASES)
+        if stage == "first":
+            names.extend(FIRST_ONLY)
+        for name in names:
             try:
                 run(args.exe.resolve(), name, stage)
             except (OSError, subprocess.TimeoutExpired, KeyError, ValueError, IndexError) as exc:
                 raise SystemExit(f"{name}.y [{stage}] 检查失败，{exc}") from exc
-        print(f"{stage} OK ({len(CASES)} grammars)")
+        print(f"{stage} OK ({len(names)} grammars)")

@@ -16,6 +16,23 @@ AugmentedGrammar augment(const Grammar& input) {
     return result;
 }
 
+bool FirstSet::include(const FirstSet& alternative) {
+    const auto oldSize = tokens.size();
+    const bool wasNullable = nullable;
+    tokens.insert(alternative.tokens.begin(), alternative.tokens.end());
+    nullable = nullable || alternative.nullable;
+    return oldSize != tokens.size() || wasNullable != nullable;
+}
+
+std::vector<FirstSet> initial_first(const Grammar& grammar) {
+    std::vector<FirstSet> first(grammar.symbols.size());
+    for (SymbolId id = 0; id < grammar.symbols.size(); ++id) {
+        if (grammar.symbols[id].terminal)
+            first[id].tokens.insert(id);
+    }
+    return first;
+}
+
 bool LRItem::operator<(const LRItem& other) const {
     return std::tie(rule, dot, lookahead) < std::tie(other.rule, other.dot, other.lookahead);
 }
