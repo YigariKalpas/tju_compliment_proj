@@ -68,7 +68,10 @@ target_link_libraries(mc_lexgen PUBLIC mc_common)
 mc_set_warnings(mc_lexgen)
 
 # ── 语法生成器（B 线）────────────────────────────────────────────────────────
-add_library(mc_parsegen STATIC src/parsegen/parsegen.cpp)
+add_library(mc_parsegen STATIC
+    src/parsegen/parsegen.cpp
+    src/parsegen/grammar.cpp
+)
 target_link_libraries(mc_parsegen PUBLIC mc_common)
 mc_set_warnings(mc_parsegen)
 
@@ -102,12 +105,14 @@ enable_testing()
 add_executable(mc_tests
     tests/tinytest.cpp
     tests/unit/test_bitset.cpp
+    tests/unit/test_grammar.cpp
     tests/unit/test_diagnostic.cpp
     tests/unit/test_token.cpp
     tests/unit/test_ast.cpp
     tests/unit/test_ast_arena.cpp
     tests/unit/test_sema.cpp
     tests/unit/test_quad_format.cpp
+    tests/unit/test_tac_lower.cpp
     tests/unit/test_scanner.cpp
     tests/unit/test_lexgen.cpp
     tests/unit/test_golden_tokens.cpp

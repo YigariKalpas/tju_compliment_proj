@@ -9,7 +9,7 @@
 
 namespace {
 
-std::string read_file(const std::string& path) {
+std::string read_file(const std::filesystem::path& path) {
     std::ifstream input(path, std::ios::binary);
     return std::string((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
 }
@@ -96,4 +96,22 @@ TEST(lexgen_preserves_diagnostic_line_after_crlf_blank_lines) {
     CHECK_EQ(diags.errorCount(), static_cast<std::size_t>(1));
     CHECK_EQ(diags.all().front().code, std::string("E9001"));
     CHECK_EQ(diags.all().front().line, 4);
+}
+
+TEST(lexgen_accepts_non_ascii_paths) {
+    // 回归：UTF-8 路径（中文目录/文件名）在 Windows 下必须可读写，不依赖 ANSI 代码页。
+    const std::filesystem::path root = std::filesystem::u8path(build_path("中文目录"));
+    const std::filesystem::path out_dir = root / "gen";
+    std::filesystem::create_directories(out_dir);
+
+    const std::filesystem::path spec_path = root / "mini-c.lex";
+    {
+        std::ofstream output(spec_path, std::ios::binary);
+        output << read_file(source_path("specs/mini-c.lex"));
+    }
+
+    mc::DiagnosticSink diags;
+    CHECK(mc::lexgen::generate(spec_path.u8string(), out_dir.u8string(), diags));
+    CHECK(!diags.hasErrors());
+    CHECK_EQ(read_file(out_dir / "lexer.gen.cpp"), read_file(source_path("gen/lexer.gen.cpp")));
 }
