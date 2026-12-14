@@ -9,7 +9,7 @@ bool generate(const std::string& grammarPath, const std::string& outDir, Diagnos
     (void)outDir;
     (void)diags;
     throw std::logic_error(
-        "TODO(B/parsegen): 文法读入 / 项集族 / LALR 同 core 合并 / 表构造 / 驱动器生成 尚未实现");
+        "TODO(B/parsegen): 项集族 / LALR 构造 / 表构造 / 驱动器生成 尚未实现；文法读取见 grammar.h");
 }
 
 }  // namespace mc::parsegen
