@@ -71,6 +71,7 @@ mc_set_warnings(mc_lexgen)
 add_library(mc_parsegen STATIC
     src/parsegen/parsegen.cpp
     src/parsegen/grammar.cpp
+    src/parsegen/lr.cpp
 )
 target_link_libraries(mc_parsegen PUBLIC mc_common)
 mc_set_warnings(mc_parsegen)
@@ -106,6 +107,7 @@ add_executable(mc_tests
     tests/tinytest.cpp
     tests/unit/test_bitset.cpp
     tests/unit/test_grammar.cpp
+    tests/unit/test_lr.cpp
     tests/unit/test_diagnostic.cpp
     tests/unit/test_token.cpp
     tests/unit/test_ast.cpp
