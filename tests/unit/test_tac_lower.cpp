@@ -1,8 +1,9 @@
-// 顺序语句 AST → TAC 单元测试（Issue #8）：使用 AstArena 手工构造带行列号的 AST，
-// 独立于语法生成器验证声明、初始化、赋值、嵌套算术、一元负号、read/write 与错误诊断契约。
+// AST → TAC 单元测试（Issue #8 / #16）：使用 AstArena 按 §6.1 约定手工构造带行列号的 AST，
+// 独立于语法生成器验证顺序语句、if/else、while、关系运算、&&/|| 短路回填与错误诊断契约。
 #include "tinytest.h"
 
 #include <string>
+#include <unordered_set>
 
 #include "common/diagnostic.h"
 #include "front/ast.h"
@@ -10,6 +11,56 @@
 #include "ir/tac.h"
 
 namespace {
+
+bool allJumpTargetsValid(const mc::TacProgram& tac) {
+    std::unordered_set<std::string> labels;
+    for (const mc::Quad& q : tac.quads) {
+        if (q.op == "label") {
+            const std::string& name = q.a1.empty() ? q.res : q.a1;
+            if (name.empty() || !labels.insert(name).second)
+                return false;
+        }
+    }
+    for (const mc::Quad& q : tac.quads) {
+        if (q.op == "goto") {
+            if (q.a1.empty() || labels.count(q.a1) == 0)
+                return false;
+        } else if (q.op == "if" || q.op == "ifFalse") {
+            if (q.res.empty() || labels.count(q.res) == 0)
+                return false;
+        }
+    }
+    return true;
+}
+
+mc::AstNode* makeIf(mc::AstArena& arena, mc::AstNode* cond, mc::AstNode* thenStmt, mc::AstNode* elseStmt,
+                    int line, int col) {
+    mc::AstNode* node = arena.make(mc::NodeKind::If, line, col);
+    node->kids.push_back(cond);
+    node->kids.push_back(thenStmt);
+    node->kids.push_back(elseStmt);
+    return node;
+}
+
+mc::AstNode* makeWhile(mc::AstArena& arena, mc::AstNode* cond, mc::AstNode* body, int line, int col) {
+    mc::AstNode* node = arena.make(mc::NodeKind::While, line, col);
+    node->kids.push_back(cond);
+    node->kids.push_back(body);
+    return node;
+}
+
+mc::AstNode* makeAssign(mc::AstArena& arena, const char* lhs, mc::AstNode* rhs, int line, int col) {
+    mc::AstNode* node = arena.make(mc::NodeKind::Assign, line, col);
+    node->kids.push_back(arena.make(mc::NodeKind::Ident, line, col, lhs));
+    node->kids.push_back(rhs);
+    return node;
+}
+
+mc::AstNode* makeWrite(mc::AstArena& arena, mc::AstNode* expr, int line, int col) {
+    mc::AstNode* node = arena.make(mc::NodeKind::Write, line, col);
+    node->kids.push_back(expr);
+    return node;
+}
 
 mc::AstNode* makeVarDecl(mc::AstArena& arena, const char* name, mc::AstNode* init, int line, int col) {
     mc::AstNode* node = arena.make(mc::NodeKind::VarDecl, line, col, name);
@@ -168,55 +219,236 @@ TEST(tac_lower_temp_and_user_var_namespace_contract) {
     CHECK_EQ(badDiags.all()[1].line, 4);
 }
 
-TEST(tac_lower_rejects_phase1_out_of_scope_nodes) {
-    // 第一阶段范围外的 If、While、关系/逻辑运算符给出明确诊断并返回空程序（不抛异常）。
+TEST(tac_lower_if_else_and_if_without_else) {
+    // if (x > 0) { write(x); }
+    // if (x > 0) { write(x); } else { write(-x); }
     mc::AstArena arena;
+    mc::AstNode* program = arena.make(mc::NodeKind::Program, 1, 1);
 
+    mc::AstNode* cond1 = makeBinary(arena, ">", arena.make(mc::NodeKind::Ident, 1, 5, "x"),
+                                    arena.make(mc::NodeKind::IntLit, 1, 9, "0"), 1, 7);
+    mc::AstNode* then1 = arena.make(mc::NodeKind::Block, 1, 12);
+    then1->kids.push_back(makeWrite(arena, arena.make(mc::NodeKind::Ident, 1, 20, "x"), 1, 14));
+    program->kids.push_back(makeIf(arena, cond1, then1, nullptr, 1, 1));
+
+    mc::AstNode* cond2 = makeBinary(arena, ">", arena.make(mc::NodeKind::Ident, 2, 5, "x"),
+                                    arena.make(mc::NodeKind::IntLit, 2, 9, "0"), 2, 7);
+    mc::AstNode* then2 = arena.make(mc::NodeKind::Block, 2, 12);
+    then2->kids.push_back(makeWrite(arena, arena.make(mc::NodeKind::Ident, 2, 20, "x"), 2, 14));
+    mc::AstNode* else2 = arena.make(mc::NodeKind::Block, 2, 30);
+    else2->kids.push_back(
+        makeWrite(arena, makeUnary(arena, "-", arena.make(mc::NodeKind::Ident, 2, 39, "x"), 2, 38), 2, 32));
+    program->kids.push_back(makeIf(arena, cond2, then2, else2, 2, 1));
+
+    mc::DiagnosticSink diags;
+    mc::TacProgram tac = mc::lower(*program, diags);
+    CHECK(!diags.hasErrors());
+    CHECK(allJumpTargetsValid(tac));
+    CHECK_EQ(mc::format(tac), std::string("t1 = x > 0\n"
+                                          "ifFalse t1 goto L1\n"
+                                          "write x\n"
+                                          "L1:\n"
+                                          "t2 = x > 0\n"
+                                          "ifFalse t2 goto L2\n"
+                                          "write x\n"
+                                          "goto L3\n"
+                                          "L2:\n"
+                                          "t3 = -x\n"
+                                          "write t3\n"
+                                          "L3:\n"));
+}
+
+TEST(tac_lower_nested_while_and_if_else) {
+    // while (i <= n) { if (i < 5) { sum = sum + i; } else { sum = sum - i; } i = i + 1; }
+    mc::AstArena arena;
+    mc::AstNode* program = arena.make(mc::NodeKind::Program, 1, 1);
+
+    mc::AstNode* loopCond = makeBinary(arena, "<=", arena.make(mc::NodeKind::Ident, 1, 8, "i"),
+                                       arena.make(mc::NodeKind::Ident, 1, 13, "n"), 1, 10);
+    mc::AstNode* loopBody = arena.make(mc::NodeKind::Block, 1, 16);
+
+    mc::AstNode* ifCond = makeBinary(arena, "<", arena.make(mc::NodeKind::Ident, 2, 9, "i"),
+                                     arena.make(mc::NodeKind::IntLit, 2, 13, "5"), 2, 11);
+    mc::AstNode* thenBlock = arena.make(mc::NodeKind::Block, 2, 16);
+    thenBlock->kids.push_back(makeAssign(arena, "sum",
+                                         makeBinary(arena, "+", arena.make(mc::NodeKind::Ident, 3, 15, "sum"),
+                                                    arena.make(mc::NodeKind::Ident, 3, 21, "i"), 3, 19),
+                                         3, 9));
+    mc::AstNode* elseBlock = arena.make(mc::NodeKind::Block, 4, 12);
+    elseBlock->kids.push_back(makeAssign(arena, "sum",
+                                         makeBinary(arena, "-", arena.make(mc::NodeKind::Ident, 5, 15, "sum"),
+                                                    arena.make(mc::NodeKind::Ident, 5, 21, "i"), 5, 19),
+                                         5, 9));
+    loopBody->kids.push_back(makeIf(arena, ifCond, thenBlock, elseBlock, 2, 5));
+    loopBody->kids.push_back(makeAssign(arena, "i",
+                                        makeBinary(arena, "+", arena.make(mc::NodeKind::Ident, 6, 9, "i"),
+                                                   arena.make(mc::NodeKind::IntLit, 6, 13, "1"), 6, 11),
+                                        6, 5));
+
+    program->kids.push_back(makeWhile(arena, loopCond, loopBody, 1, 1));
+
+    mc::DiagnosticSink diags;
+    mc::TacProgram tac = mc::lower(*program, diags);
+    CHECK(!diags.hasErrors());
+    CHECK(allJumpTargetsValid(tac));
+    CHECK_EQ(mc::format(tac), std::string("L1:\n"
+                                          "t1 = i <= n\n"
+                                          "ifFalse t1 goto L4\n"
+                                          "t2 = i < 5\n"
+                                          "ifFalse t2 goto L2\n"
+                                          "t3 = sum + i\n"
+                                          "sum = t3\n"
+                                          "goto L3\n"
+                                          "L2:\n"
+                                          "t4 = sum - i\n"
+                                          "sum = t4\n"
+                                          "L3:\n"
+                                          "t5 = i + 1\n"
+                                          "i = t5\n"
+                                          "goto L1\n"
+                                          "L4:\n"));
+}
+
+TEST(tac_lower_short_circuit_and_skips_rhs_div_zero) {
+    // 1. 条件上下文：if (x != 0 && 10 / x > 1) { write(1); } else { write(0); }
+    //    当 x == 0 时，t1 为 0，直接跳转 L3（else 分支），跳过 L1 处的 10 / x。
+    mc::AstArena arena;
     {
         mc::AstNode* program = arena.make(mc::NodeKind::Program, 1, 1);
-        mc::AstNode* ifNode = arena.make(mc::NodeKind::If, 2, 1);
-        ifNode->kids.push_back(arena.make(mc::NodeKind::Ident, 2, 5, "x"));
-        ifNode->kids.push_back(arena.make(mc::NodeKind::Block, 2, 8));
-        ifNode->kids.push_back(nullptr);
-        program->kids.push_back(ifNode);
+        mc::AstNode* lhs = makeBinary(arena, "!=", arena.make(mc::NodeKind::Ident, 1, 5, "x"),
+                                      arena.make(mc::NodeKind::IntLit, 1, 10, "0"), 1, 7);
+        mc::AstNode* div = makeBinary(arena, "/", arena.make(mc::NodeKind::IntLit, 1, 15, "10"),
+                                      arena.make(mc::NodeKind::Ident, 1, 20, "x"), 1, 18);
+        mc::AstNode* rhs = makeBinary(arena, ">", div, arena.make(mc::NodeKind::IntLit, 1, 24, "1"), 1, 22);
+        mc::AstNode* cond = makeBinary(arena, "&&", lhs, rhs, 1, 12);
+
+        mc::AstNode* thenStmt = makeWrite(arena, arena.make(mc::NodeKind::IntLit, 2, 11, "1"), 2, 5);
+        mc::AstNode* elseStmt = makeWrite(arena, arena.make(mc::NodeKind::IntLit, 3, 11, "0"), 3, 5);
+        program->kids.push_back(makeIf(arena, cond, thenStmt, elseStmt, 1, 1));
 
         mc::DiagnosticSink diags;
         mc::TacProgram tac = mc::lower(*program, diags);
-        CHECK(tac.quads.empty());
-        CHECK(diags.hasErrors());
-        CHECK_EQ(diags.all()[0].code, std::string(mc::codes::kTacLowering));
-        CHECK_EQ(diags.all()[0].line, 2);
+        CHECK(!diags.hasErrors());
+        CHECK(allJumpTargetsValid(tac));
+        CHECK_EQ(mc::format(tac), std::string("t1 = x != 0\n"
+                                              "if t1 goto L1\n"
+                                              "goto L3\n"
+                                              "L1:\n"
+                                              "t2 = 10 / x\n"
+                                              "t3 = t2 > 1\n"
+                                              "if t3 goto L2\n"
+                                              "goto L3\n"
+                                              "L2:\n"
+                                              "write 1\n"
+                                              "goto L4\n"
+                                              "L3:\n"
+                                              "write 0\n"
+                                              "L4:\n"));
     }
 
+    // 2. 值上下文：y = (x != 0) && (10 / x > 1);
+    //    同样走短路回填并物化为 0/1，x == 0 时跳过 L1 处的 10 / x。
     {
         mc::AstNode* program = arena.make(mc::NodeKind::Program, 1, 1);
-        mc::AstNode* whileNode = arena.make(mc::NodeKind::While, 3, 1);
-        whileNode->kids.push_back(arena.make(mc::NodeKind::Ident, 3, 8, "x"));
-        whileNode->kids.push_back(arena.make(mc::NodeKind::Block, 3, 11));
-        program->kids.push_back(whileNode);
+        mc::AstNode* lhs = makeBinary(arena, "!=", arena.make(mc::NodeKind::Ident, 1, 6, "x"),
+                                      arena.make(mc::NodeKind::IntLit, 1, 11, "0"), 1, 8);
+        mc::AstNode* div = makeBinary(arena, "/", arena.make(mc::NodeKind::IntLit, 1, 18, "10"),
+                                      arena.make(mc::NodeKind::Ident, 1, 23, "x"), 1, 21);
+        mc::AstNode* rhs = makeBinary(arena, ">", div, arena.make(mc::NodeKind::IntLit, 1, 27, "1"), 1, 25);
+        mc::AstNode* expr = makeBinary(arena, "&&", lhs, rhs, 1, 14);
+        program->kids.push_back(makeAssign(arena, "y", expr, 1, 1));
 
         mc::DiagnosticSink diags;
         mc::TacProgram tac = mc::lower(*program, diags);
-        CHECK(tac.quads.empty());
-        CHECK(diags.hasErrors());
-        CHECK_EQ(diags.all()[0].code, std::string(mc::codes::kTacLowering));
-        CHECK_EQ(diags.all()[0].line, 3);
+        CHECK(!diags.hasErrors());
+        CHECK(allJumpTargetsValid(tac));
+        CHECK_EQ(mc::format(tac), std::string("t1 = x != 0\n"
+                                              "if t1 goto L1\n"
+                                              "goto L3\n"
+                                              "L1:\n"
+                                              "t2 = 10 / x\n"
+                                              "t3 = t2 > 1\n"
+                                              "if t3 goto L2\n"
+                                              "goto L3\n"
+                                              "L2:\n"
+                                              "t4 = 1\n"
+                                              "goto L4\n"
+                                              "L3:\n"
+                                              "t4 = 0\n"
+                                              "L4:\n"
+                                              "y = t4\n"));
     }
+}
 
-    {
-        mc::AstNode* program = arena.make(mc::NodeKind::Program, 1, 1);
-        mc::AstNode* writeStmt = arena.make(mc::NodeKind::Write, 4, 1);
-        writeStmt->kids.push_back(makeBinary(arena, "&&", arena.make(mc::NodeKind::Ident, 4, 7, "a"),
-                                             arena.make(mc::NodeKind::Ident, 4, 12, "b"), 4, 9));
-        program->kids.push_back(writeStmt);
+TEST(tac_lower_short_circuit_or_skips_rhs_div_zero) {
+    // if (x == 0 || 10 / x > 1) { write(1); }
+    // 当 x == 0 时，t1 为 1，直接跳转 L2（then 分支），跳过 L1 处的 10 / x。
+    mc::AstArena arena;
+    mc::AstNode* program = arena.make(mc::NodeKind::Program, 1, 1);
 
-        mc::DiagnosticSink diags;
-        mc::TacProgram tac = mc::lower(*program, diags);
-        CHECK(tac.quads.empty());
-        CHECK(diags.hasErrors());
-        CHECK_EQ(diags.all()[0].code, std::string(mc::codes::kTacLowering));
-        CHECK_EQ(diags.all()[0].line, 4);
-    }
+    mc::AstNode* lhs = makeBinary(arena, "==", arena.make(mc::NodeKind::Ident, 1, 5, "x"),
+                                  arena.make(mc::NodeKind::IntLit, 1, 10, "0"), 1, 7);
+    mc::AstNode* div = makeBinary(arena, "/", arena.make(mc::NodeKind::IntLit, 1, 15, "10"),
+                                  arena.make(mc::NodeKind::Ident, 1, 20, "x"), 1, 18);
+    mc::AstNode* rhs = makeBinary(arena, ">", div, arena.make(mc::NodeKind::IntLit, 1, 24, "1"), 1, 22);
+    mc::AstNode* cond = makeBinary(arena, "||", lhs, rhs, 1, 12);
+
+    mc::AstNode* thenStmt = makeWrite(arena, arena.make(mc::NodeKind::IntLit, 2, 11, "1"), 2, 5);
+    program->kids.push_back(makeIf(arena, cond, thenStmt, nullptr, 1, 1));
+
+    mc::DiagnosticSink diags;
+    mc::TacProgram tac = mc::lower(*program, diags);
+    CHECK(!diags.hasErrors());
+    CHECK(allJumpTargetsValid(tac));
+    CHECK_EQ(mc::format(tac), std::string("t1 = x == 0\n"
+                                          "if t1 goto L2\n"
+                                          "goto L1\n"
+                                          "L1:\n"
+                                          "t2 = 10 / x\n"
+                                          "t3 = t2 > 1\n"
+                                          "if t3 goto L2\n"
+                                          "goto L3\n"
+                                          "L2:\n"
+                                          "write 1\n"
+                                          "L3:\n"));
+}
+
+TEST(tac_lower_nested_logical_with_unary_neg) {
+    // if ((a > 0 && b > 0) || -c > 0) { write(1); }
+    mc::AstArena arena;
+    mc::AstNode* program = arena.make(mc::NodeKind::Program, 1, 1);
+
+    mc::AstNode* gtA = makeBinary(arena, ">", arena.make(mc::NodeKind::Ident, 1, 6, "a"),
+                                  arena.make(mc::NodeKind::IntLit, 1, 10, "0"), 1, 8);
+    mc::AstNode* gtB = makeBinary(arena, ">", arena.make(mc::NodeKind::Ident, 1, 15, "b"),
+                                  arena.make(mc::NodeKind::IntLit, 1, 19, "0"), 1, 17);
+    mc::AstNode* land = makeBinary(arena, "&&", gtA, gtB, 1, 12);
+    mc::AstNode* negC = makeUnary(arena, "-", arena.make(mc::NodeKind::Ident, 1, 26, "c"), 1, 25);
+    mc::AstNode* gtNegC = makeBinary(arena, ">", negC, arena.make(mc::NodeKind::IntLit, 1, 30, "0"), 1, 28);
+    mc::AstNode* lor = makeBinary(arena, "||", land, gtNegC, 1, 22);
+
+    mc::AstNode* thenStmt = makeWrite(arena, arena.make(mc::NodeKind::IntLit, 2, 11, "1"), 2, 5);
+    program->kids.push_back(makeIf(arena, lor, thenStmt, nullptr, 1, 1));
+
+    mc::DiagnosticSink diags;
+    mc::TacProgram tac = mc::lower(*program, diags);
+    CHECK(!diags.hasErrors());
+    CHECK(allJumpTargetsValid(tac));
+    CHECK_EQ(mc::format(tac), std::string("t1 = a > 0\n"
+                                          "if t1 goto L1\n"
+                                          "goto L2\n"
+                                          "L1:\n"
+                                          "t2 = b > 0\n"
+                                          "if t2 goto L3\n"
+                                          "goto L2\n"
+                                          "L2:\n"
+                                          "t3 = -c\n"
+                                          "t4 = t3 > 0\n"
+                                          "if t4 goto L3\n"
+                                          "goto L4\n"
+                                          "L3:\n"
+                                          "write 1\n"
+                                          "L4:\n"));
 }
 
 TEST(tac_lower_rejects_invalid_ast_structures) {
@@ -285,5 +517,35 @@ TEST(tac_lower_rejects_invalid_ast_structures) {
         CHECK(diags.hasErrors());
         CHECK_EQ(diags.all()[0].code, std::string(mc::codes::kTacLowering));
         CHECK_EQ(diags.all()[0].line, 6);
+    }
+
+    // 6. If 缺少固定 3 槽位 -> E2004
+    {
+        mc::AstNode* program = arena.make(mc::NodeKind::Program, 1, 1);
+        mc::AstNode* badIf = arena.make(mc::NodeKind::If, 7, 1);
+        badIf->kids.push_back(arena.make(mc::NodeKind::Ident, 7, 5, "x"));
+        badIf->kids.push_back(arena.make(mc::NodeKind::Block, 7, 8));
+        program->kids.push_back(badIf);
+        mc::DiagnosticSink diags;
+        mc::TacProgram tac = mc::lower(*program, diags);
+        CHECK(tac.quads.empty());
+        CHECK(diags.hasErrors());
+        CHECK_EQ(diags.all()[0].code, std::string(mc::codes::kTacLowering));
+        CHECK_EQ(diags.all()[0].line, 7);
+    }
+
+    // 7. 未知二元运算符 -> E2004
+    {
+        mc::AstNode* program = arena.make(mc::NodeKind::Program, 1, 1);
+        program->kids.push_back(makeWrite(arena,
+                                          makeBinary(arena, "%", arena.make(mc::NodeKind::Ident, 8, 7, "a"),
+                                                     arena.make(mc::NodeKind::IntLit, 8, 11, "2"), 8, 9),
+                                          8, 1));
+        mc::DiagnosticSink diags;
+        mc::TacProgram tac = mc::lower(*program, diags);
+        CHECK(tac.quads.empty());
+        CHECK(diags.hasErrors());
+        CHECK_EQ(diags.all()[0].code, std::string(mc::codes::kTacLowering));
+        CHECK_EQ(diags.all()[0].line, 8);
     }
 }

@@ -1,6 +1,8 @@
 #include "ir/tac.h"
 
+#include <cstddef>
 #include <string>
+#include <vector>
 
 namespace mc {
 namespace {
@@ -32,18 +34,38 @@ bool isUnsignedDecimal(const std::string& text) {
     return true;
 }
 
-bool isPhase1BinaryOp(const std::string& op) {
-    return op == "+" || op == "-" || op == "*" || op == "/";
+bool isValueBinaryOp(const std::string& op) {
+    return op == "+" || op == "-" || op == "*" || op == "/" || op == "<" || op == ">" || op == "<=" ||
+           op == ">=" || op == "==" || op == "!=";
 }
 
-bool isDeferredBinaryOp(const std::string& op) {
-    return op == "<" || op == ">" || op == "<=" || op == ">=" || op == "==" || op == "!=" || op == "&&" ||
-           op == "||";
+bool isLogicalBinaryOp(const std::string& op) {
+    return op == "&&" || op == "||";
 }
 
-class SequentialTacLowerer {
+bool isLogicalNode(const AstNode& node) {
+    return node.kind == NodeKind::Binary && isLogicalBinaryOp(node.name);
+}
+
+using PatchList = std::vector<std::size_t>;
+
+struct BoolPatches {
+    PatchList trueList;
+    PatchList falseList;
+};
+
+PatchList makeList(std::size_t quadIdx) {
+    return PatchList{quadIdx};
+}
+
+PatchList mergeLists(PatchList lhs, const PatchList& rhs) {
+    lhs.insert(lhs.end(), rhs.begin(), rhs.end());
+    return lhs;
+}
+
+class TacLowerer {
 public:
-    explicit SequentialTacLowerer(DiagnosticSink& diags) : diags_(diags) {}
+    explicit TacLowerer(DiagnosticSink& diags) : diags_(diags) {}
 
     TacProgram run(const AstNode& root) {
         if (!checkLocation(root, "Program 根节点"))
@@ -69,8 +91,29 @@ public:
 private:
     std::string nextTemp() { return "t" + std::to_string(++tempCount_); }
 
-    void emit(std::string op, std::string a1, std::string a2, std::string res) {
+    std::string nextLabel() { return "L" + std::to_string(++labelCount_); }
+
+    std::size_t emit(std::string op, std::string a1, std::string a2, std::string res) {
+        const std::size_t idx = program_.quads.size();
         program_.quads.push_back(Quad{std::move(op), std::move(a1), std::move(a2), std::move(res)});
+        return idx;
+    }
+
+    std::string emitLabel() {
+        std::string label = nextLabel();
+        emit("label", label, "", "");
+        return label;
+    }
+
+    void backpatch(const PatchList& list, const std::string& label) {
+        for (std::size_t idx : list) {
+            Quad& quad = program_.quads[idx];
+            if (quad.op == "goto") {
+                quad.a1 = label;
+            } else {
+                quad.res = label;
+            }
+        }
     }
 
     void fail(const AstNode& node, std::string msg, const char* code = codes::kTacLowering) {
@@ -185,13 +228,84 @@ private:
             return;
         }
 
-        case NodeKind::If:
-            fail(node, "第一阶段顺序 TAC 暂不支持 If 语句（将在控制流回填阶段实现）");
-            return;
+        case NodeKind::If: {
+            if (node.kids.size() != 3 || node.kids[0] == nullptr || node.kids[1] == nullptr) {
+                fail(node, "If 按 AST 约定必须固定包含 3 个子节点（条件、then、可选 else）");
+                return;
+            }
+            const AstNode& condNode = *node.kids[0];
+            const AstNode& thenNode = *node.kids[1];
+            const AstNode* elseNode = node.kids[2];
 
-        case NodeKind::While:
-            fail(node, "第一阶段顺序 TAC 暂不支持 While 语句（将在控制流回填阶段实现）");
+            PatchList falseList;
+            if (isLogicalNode(condNode)) {
+                BoolPatches bp = lowerCond(condNode);
+                if (failed_)
+                    return;
+                std::string thenLabel = emitLabel();
+                backpatch(bp.trueList, thenLabel);
+                falseList = std::move(bp.falseList);
+            } else {
+                std::string condVal = lowerExpr(condNode);
+                if (failed_)
+                    return;
+                falseList = makeList(emit("ifFalse", std::move(condVal), "", ""));
+            }
+
+            lowerStmt(thenNode);
+            if (failed_)
+                return;
+
+            if (elseNode != nullptr) {
+                PatchList endList = makeList(emit("goto", "", "", ""));
+                std::string elseLabel = emitLabel();
+                backpatch(falseList, elseLabel);
+                lowerStmt(*elseNode);
+                if (failed_)
+                    return;
+                std::string endLabel = emitLabel();
+                backpatch(endList, endLabel);
+            } else {
+                std::string endLabel = emitLabel();
+                backpatch(falseList, endLabel);
+            }
             return;
+        }
+
+        case NodeKind::While: {
+            if (node.kids.size() != 2 || node.kids[0] == nullptr || node.kids[1] == nullptr) {
+                fail(node, "While 节点必须包含 2 个非空子节点（条件与循环体）");
+                return;
+            }
+            const AstNode& condNode = *node.kids[0];
+            const AstNode& bodyNode = *node.kids[1];
+
+            std::string loopStart = emitLabel();
+
+            PatchList falseList;
+            if (isLogicalNode(condNode)) {
+                BoolPatches bp = lowerCond(condNode);
+                if (failed_)
+                    return;
+                std::string bodyLabel = emitLabel();
+                backpatch(bp.trueList, bodyLabel);
+                falseList = std::move(bp.falseList);
+            } else {
+                std::string condVal = lowerExpr(condNode);
+                if (failed_)
+                    return;
+                falseList = makeList(emit("ifFalse", std::move(condVal), "", ""));
+            }
+
+            lowerStmt(bodyNode);
+            if (failed_)
+                return;
+
+            emit("goto", loopStart, "", "");
+            std::string loopEnd = emitLabel();
+            backpatch(falseList, loopEnd);
+            return;
+        }
 
         case NodeKind::Program:
         case NodeKind::Binary:
@@ -201,6 +315,49 @@ private:
             fail(node, std::string("语句位置出现非法的节点类型: ") + to_string(node.kind));
             return;
         }
+    }
+
+    // 布尔条件短路回填：返回真出口链与假出口链，由调用方按目标标号统一回填。
+    BoolPatches lowerCond(const AstNode& node) {
+        if (!checkLocation(node, to_string(node.kind)))
+            return {};
+
+        if (node.kind == NodeKind::Binary && isLogicalBinaryOp(node.name)) {
+            if (node.kids.size() != 2 || node.kids[0] == nullptr || node.kids[1] == nullptr) {
+                fail(node, "Binary 节点必须包含 2 个非空操作数");
+                return {};
+            }
+            if (node.name == "&&") {
+                BoolPatches left = lowerCond(*node.kids[0]);
+                if (failed_)
+                    return {};
+                std::string rhsLabel = emitLabel();
+                backpatch(left.trueList, rhsLabel);
+                BoolPatches right = lowerCond(*node.kids[1]);
+                if (failed_)
+                    return {};
+                return BoolPatches{std::move(right.trueList),
+                                   mergeLists(std::move(left.falseList), right.falseList)};
+            }
+            // "||"
+            BoolPatches left = lowerCond(*node.kids[0]);
+            if (failed_)
+                return {};
+            std::string rhsLabel = emitLabel();
+            backpatch(left.falseList, rhsLabel);
+            BoolPatches right = lowerCond(*node.kids[1]);
+            if (failed_)
+                return {};
+            return BoolPatches{mergeLists(std::move(left.trueList), right.trueList),
+                               std::move(right.falseList)};
+        }
+
+        std::string val = lowerExpr(node);
+        if (failed_)
+            return {};
+        std::size_t trueJump = emit("if", std::move(val), "", "");
+        std::size_t falseJump = emit("goto", "", "", "");
+        return BoolPatches{makeList(trueJump), makeList(falseJump)};
     }
 
     std::string lowerExpr(const AstNode& node) {
@@ -250,11 +407,24 @@ private:
                 fail(node, "Binary 节点必须包含 2 个非空操作数");
                 return {};
             }
-            if (isDeferredBinaryOp(node.name)) {
-                fail(node, "第一阶段顺序 TAC 暂不支持运算符 '" + node.name + "'（将在控制流与短路阶段实现）");
-                return {};
+            if (isLogicalBinaryOp(node.name)) {
+                // 值上下文中的 && / || 同样使用短路回填并物化为 0/1，确保跳过右侧副作用/除零。
+                BoolPatches bp = lowerCond(node);
+                if (failed_)
+                    return {};
+                std::string temp = nextTemp();
+                std::string trueLabel = emitLabel();
+                backpatch(bp.trueList, trueLabel);
+                emit("=", "1", "", temp);
+                PatchList endList = makeList(emit("goto", "", "", ""));
+                std::string falseLabel = emitLabel();
+                backpatch(bp.falseList, falseLabel);
+                emit("=", "0", "", temp);
+                std::string endLabel = emitLabel();
+                backpatch(endList, endLabel);
+                return temp;
             }
-            if (!isPhase1BinaryOp(node.name)) {
+            if (!isValueBinaryOp(node.name)) {
                 fail(node, "不支持的二元运算符: '" + node.name + "'");
                 return {};
             }
@@ -285,6 +455,7 @@ private:
     DiagnosticSink& diags_;
     TacProgram program_;
     int tempCount_ = 0;
+    int labelCount_ = 0;
     bool failed_ = false;
 };
 
@@ -300,7 +471,7 @@ std::string format(const TacProgram& program) {
 }
 
 TacProgram lower(const AstNode& root, DiagnosticSink& diags) {
-    SequentialTacLowerer lowerer(diags);
+    TacLowerer lowerer(diags);
     return lowerer.run(root);
 }
 
