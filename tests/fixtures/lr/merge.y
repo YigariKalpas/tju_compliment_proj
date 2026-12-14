@@ -1,0 +1,4 @@
+%start S
+%token c d
+S : C C ;
+C : c C | d ;
