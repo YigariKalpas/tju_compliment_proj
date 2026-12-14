@@ -183,3 +183,74 @@ TEST(sema_warnings_do_not_block_tac_generation_contract) {
     CHECK_EQ(diags.all()[2].code, std::string(mc::codes::kUnusedVariable));
     CHECK_EQ(diags.all()[2].line, 2);
 }
+
+TEST(sema_const_eval_overflow_does_not_crash) {
+    // 回归测试（PR #27 复查 P1）：常量求值遇到 INT64_MIN / -1、-INT64_MIN、
+    // 加减乘溢出时必须安全返回 nullopt，不得触发整数溢出崩溃。
+    mc::AstArena arena;
+    auto makeUnaryNeg = [&](mc::AstNode* operand, int line, int col) {
+        mc::AstNode* node = arena.make(mc::NodeKind::Unary, line, col, "-");
+        node->kids.push_back(operand);
+        return node;
+    };
+    auto makeInt64Min = [&](int line) {
+        // ((-2147483647 - 1) * 65536 * 65536) == INT64_MIN
+        mc::AstNode* negMax = makeUnaryNeg(arena.make(mc::NodeKind::IntLit, line, 1, "2147483647"), line, 1);
+        mc::AstNode* min32 =
+            makeBinary(arena, "-", negMax, arena.make(mc::NodeKind::IntLit, line, 2, "1"), line, 2);
+        mc::AstNode* mul1 =
+            makeBinary(arena, "*", min32, arena.make(mc::NodeKind::IntLit, line, 3, "65536"), line, 3);
+        return makeBinary(arena, "*", mul1, arena.make(mc::NodeKind::IntLit, line, 4, "65536"), line, 4);
+    };
+
+    mc::AstNode* program = arena.make(mc::NodeKind::Program, 1, 1);
+
+    // 1. write(1 / (INT64_MIN / -1));
+    {
+        mc::AstNode* divMin =
+            makeBinary(arena, "/", makeInt64Min(1),
+                       makeUnaryNeg(arena.make(mc::NodeKind::IntLit, 1, 5, "1"), 1, 5), 1, 5);
+        mc::AstNode* outerDiv =
+            makeBinary(arena, "/", arena.make(mc::NodeKind::IntLit, 1, 1, "1"), divMin, 1, 1);
+        mc::AstNode* w = arena.make(mc::NodeKind::Write, 1, 1);
+        w->kids.push_back(outerDiv);
+        program->kids.push_back(w);
+    }
+
+    // 2. write(1 / (-INT64_MIN));
+    {
+        mc::AstNode* negMin = makeUnaryNeg(makeInt64Min(2), 2, 1);
+        mc::AstNode* outerDiv =
+            makeBinary(arena, "/", arena.make(mc::NodeKind::IntLit, 2, 1, "1"), negMin, 2, 1);
+        mc::AstNode* w = arena.make(mc::NodeKind::Write, 2, 1);
+        w->kids.push_back(outerDiv);
+        program->kids.push_back(w);
+    }
+
+    // 3. write(1 / (INT64_MIN - 1));
+    {
+        mc::AstNode* subOverflow =
+            makeBinary(arena, "-", makeInt64Min(3), arena.make(mc::NodeKind::IntLit, 3, 5, "1"), 3, 5);
+        mc::AstNode* outerDiv =
+            makeBinary(arena, "/", arena.make(mc::NodeKind::IntLit, 3, 1, "1"), subOverflow, 3, 1);
+        mc::AstNode* w = arena.make(mc::NodeKind::Write, 3, 1);
+        w->kids.push_back(outerDiv);
+        program->kids.push_back(w);
+    }
+
+    // 4. write(1 / (INT64_MIN * 2));
+    {
+        mc::AstNode* mulOverflow =
+            makeBinary(arena, "*", makeInt64Min(4), arena.make(mc::NodeKind::IntLit, 4, 5, "2"), 4, 5);
+        mc::AstNode* outerDiv =
+            makeBinary(arena, "/", arena.make(mc::NodeKind::IntLit, 4, 1, "1"), mulOverflow, 4, 1);
+        mc::AstNode* w = arena.make(mc::NodeKind::Write, 4, 1);
+        w->kids.push_back(outerDiv);
+        program->kids.push_back(w);
+    }
+
+    mc::DiagnosticSink diags;
+    mc::check(*program, diags);
+    CHECK(!diags.hasErrors());
+    CHECK_EQ(diags.warningCount(), static_cast<std::size_t>(0));
+}
