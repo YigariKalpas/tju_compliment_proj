@@ -84,6 +84,85 @@ TEST(grammar_epsilon_and_no_terminals) {
     CHECK(g.value().productions[0].rhs.empty() && g.value().productions[1].rhs.empty());
 }
 
+TEST(grammar_bare_epsilon_locations) {
+    mc::DiagnosticSink diags;
+    const auto single = mc::parsegen::read_grammar("%start S\nS : ;", diags).value();
+    CHECK(single.productions[0].rhs.empty());
+    CHECK(single.productions[0].rhsLocations.empty());
+    CHECK_EQ(single.productions[0].location.line, 2);
+    CHECK_EQ(single.productions[0].location.column, 5);
+
+    const auto alternatives = mc::parsegen::read_grammar("%start S\n%token A\nS : | A | ;", diags).value();
+    CHECK_EQ(alternatives.productions.size(), 3u);
+    CHECK(alternatives.productions[0].rhs.empty());
+    CHECK_EQ(alternatives.productions[0].location.line, 3);
+    CHECK_EQ(alternatives.productions[0].location.column, 5);
+    CHECK(alternatives.productions[1].rhs == std::vector<mc::parsegen::SymbolId>({0}));
+    CHECK_EQ(alternatives.productions[1].location.column, 7);
+    CHECK(alternatives.productions[2].rhs.empty());
+    CHECK_EQ(alternatives.productions[2].location.line, 3);
+    CHECK_EQ(alternatives.productions[2].location.column, 11);
+    const auto trailing = mc::parsegen::read_grammar("%start S\n%token A\nS : A | ;", diags).value();
+    CHECK(trailing.productions[1].rhs.empty());
+    CHECK(trailing.productions[1].rhsLocations.empty());
+    CHECK_EQ(trailing.productions[1].location.line, 3);
+    CHECK_EQ(trailing.productions[1].location.column, 9);
+    CHECK(!diags.hasErrors());
+}
+
+TEST(grammar_multiline_empty_marker_locations) {
+    mc::DiagnosticSink diags;
+    const auto g =
+        mc::parsegen::read_grammar("%start S\n%token A\nS : /*\n empty \n*/\n | A ;", diags).value();
+    CHECK_EQ(g.productions.size(), 2u);
+    CHECK(g.productions[0].rhs.empty());
+    CHECK(g.productions[0].rhsLocations.empty());
+    CHECK_EQ(g.productions[0].location.line, 3);
+    CHECK_EQ(g.productions[0].location.column, 5);
+    CHECK_EQ(g.productions[1].location.line, 6);
+    CHECK_EQ(g.productions[1].location.column, 4);
+    CHECK_EQ(g.productions[1].rhsLocations[0].line, 6);
+    CHECK_EQ(g.productions[1].rhsLocations[0].column, 4);
+    CHECK(!diags.hasErrors());
+    expectError("%start S\nS : /*\n empty \n*/ Missing ;", 4, 4, "空产生式中");
+}
+
+TEST(grammar_error_locations_with_tabs_bom_and_cr_only) {
+    expectError("%start S\n\tS : @ ;", 2, 6, "不支持的字符");
+    expectError("%start S\n\tS : Missing ;", 2, 6, "未定义");
+    const std::string bom = "\xEF\xBB\xBF";
+    expectError(bom + "%oops S", 1, 1, "不支持的声明");
+    expectError(bom + "%start S\nS : @ ;", 2, 5, "不支持的字符");
+    expectError(bom + "%start S\nS : Missing ;", 2, 5, "未定义");
+    expectError("%start S\r# 注释\rS : @ ;", 3, 5, "不支持的字符");
+    expectError("%start S\r# 注释\rS : Missing ;", 3, 5, "未定义");
+    expectError("%start S\nS : /* comment", 2, 5, "未闭合的块注释");
+}
+
+TEST(grammar_reads_utf8_directory_and_filename) {
+    const auto directory = std::filesystem::u8path(MC_BUILD_DIR) / std::filesystem::u8path("文法目录 回归") /
+                           std::filesystem::u8path("子目录");
+    std::filesystem::create_directories(directory);
+    const auto path = directory / std::filesystem::u8path("规则.y");
+    {
+        std::ofstream output(path, std::ios::binary);
+        CHECK(output.good());
+        output << "%start S\r\n%token A\r\nS : A | /* empty */ ;";
+    }
+    mc::DiagnosticSink diags;
+    const auto g = mc::parsegen::read_grammar_file(path.u8string(), diags).value();
+    CHECK(!diags.hasErrors());
+    CHECK_EQ(g.symbols.size(), 2u);
+    CHECK_EQ(g.start, 1u);
+    CHECK(productionText(g) == std::vector<std::string>({"S -> A", "S ->"}));
+    std::filesystem::remove(path);
+    CHECK(!mc::parsegen::read_grammar_file(path.u8string(), diags));
+    CHECK_EQ(diags.all().at(0).code, "E9001");
+    CHECK_EQ(diags.all().at(0).line, 0);
+    CHECK_EQ(diags.all().at(0).column, 0);
+    CHECK(diags.all().at(0).message.find(path.u8string()) != std::string::npos);
+}
+
 TEST(grammar_line_endings_bom_and_final_newline) {
     const std::string lf = "%start S\n%token A\nS : A # comment\n | /* empty */ ;";
     mc::DiagnosticSink baselineDiags;

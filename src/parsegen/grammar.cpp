@@ -195,7 +195,7 @@ private:
                 while (pos < source_.size() && source_.substr(pos, 2) != "*/")
                     advance();
                 if (pos == source_.size()) {
-                    error({Kind::Empty, "", location}, "未闭合的 /* empty */ 标记");
+                    error({Kind::Empty, "", location}, "未闭合的块注释；仅支持 /* empty */ 空产生式标记");
                     return false;
                 }
                 auto content = source_.substr(contentStart, pos - contentStart);
