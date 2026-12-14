@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -26,6 +27,9 @@ struct FirstSet {
 
 // 表的下标沿用 SymbolId。初始时只有终结符有已知的 FIRST。
 std::vector<FirstSet> initial_first(const Grammar& grammar);
+std::vector<FirstSet> compute_first(const Grammar& grammar);
+// 求右部从 begin 开始的符号串的 FIRST。空后缀可空。
+FirstSet first_suffix(const std::vector<FirstSet>& first, const Production& rule, std::size_t begin);
 
 struct LRItem {
     std::size_t rule;
@@ -34,6 +38,14 @@ struct LRItem {
     bool operator<(const LRItem& other) const;
 };
 using ItemSet = std::set<LRItem>;
+
+struct LRState {
+    ItemSet items;
+    std::map<SymbolId, std::size_t> edges;
+};
+using Automaton = std::vector<LRState>;  // 初态编号固定为 0
+Automaton build_lr1(const AugmentedGrammar& aug, const std::vector<FirstSet>& first);
+Automaton merge_lalr(const Automaton& lr1);
 
 // 调试用。越界或错误的符号类别表示构造逻辑有误，避免输出误导性的结果。
 std::string format_first(const Grammar& grammar, SymbolId symbol, const FirstSet& first);

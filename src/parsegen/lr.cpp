@@ -33,6 +33,33 @@ std::vector<FirstSet> initial_first(const Grammar& grammar) {
     return first;
 }
 
+FirstSet first_suffix(const std::vector<FirstSet>& first, const Production& rule, std::size_t begin) {
+    FirstSet result;
+    // 只有左边的符号都能消失，当前符号才有机会排在最前面。
+    for (std::size_t i = begin; i < rule.rhs.size(); ++i) {
+        const auto& current = first.at(rule.rhs[i]);
+        result.tokens.insert(current.tokens.begin(), current.tokens.end());
+        if (!current.nullable)
+            return result;
+    }
+    result.nullable = true;
+    return result;
+}
+
+std::vector<FirstSet> compute_first(const Grammar& grammar) {
+    auto first = initial_first(grammar);
+    bool changed;
+    do {
+        changed = false;
+        for (const auto& rule : grammar.productions) {
+            const auto candidate = first_suffix(first, rule, 0);
+            if (first[rule.lhs].include(candidate))
+                changed = true;
+        }
+    } while (changed);
+    return first;
+}
+
 bool LRItem::operator<(const LRItem& other) const {
     return std::tie(rule, dot, lookahead) < std::tie(other.rule, other.dot, other.lookahead);
 }
