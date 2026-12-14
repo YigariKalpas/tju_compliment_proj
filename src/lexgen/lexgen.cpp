@@ -1,5 +1,6 @@
 #include "lexgen/lexgen.h"
 
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -90,7 +91,10 @@ bool parse_spec(std::string_view text, LexSpec& spec, DiagnosticSink& diags) {
 }
 
 bool generate(const std::string& spec_path, const std::string& out_dir, DiagnosticSink& diags) {
-    std::ifstream input(spec_path, std::ios::binary);
+    // 路径按 UTF-8 解释：Windows 下 std::ifstream(std::string) 会按 ANSI 代码页打开，
+    // 中文目录/文件名在非中文 ACP 或调用方直接传 UTF-8 时失败，故统一走 u8path。
+    const std::filesystem::path input_path = std::filesystem::u8path(spec_path);
+    std::ifstream input(input_path, std::ios::binary);
     if (!input) {
         diags.error(codes::kGeneratorInput, "无法打开规则文件: " + spec_path, 0, 0);
         return false;
@@ -121,19 +125,18 @@ bool generate(const std::string& spec_path, const std::string& out_dir, Diagnost
     if (!emit_scanner(spec, dfa, code, diags))
         return false;
 
-    std::string path = out_dir;
-    if (!path.empty() && path.back() != '/' && path.back() != '\\')
-        path.push_back('/');
-    path += "lexer.gen.cpp";
+    std::filesystem::path out_path = std::filesystem::u8path(out_dir);
+    out_path /= "lexer.gen.cpp";
+    const std::string out_display = out_path.u8string();
 
-    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    std::ofstream output(out_path, std::ios::binary | std::ios::trunc);
     if (!output) {
-        diags.error(codes::kGeneratorInput, "无法写入生成文件: " + path, 0, 0);
+        diags.error(codes::kGeneratorInput, "无法写入生成文件: " + out_display, 0, 0);
         return false;
     }
     output.write(code.data(), static_cast<std::streamsize>(code.size()));
     if (!output.good()) {
-        diags.error(codes::kGeneratorInput, "写出生成文件失败: " + path, 0, 0);
+        diags.error(codes::kGeneratorInput, "写出生成文件失败: " + out_display, 0, 0);
         return false;
     }
     return true;
