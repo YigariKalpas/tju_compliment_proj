@@ -1,0 +1,9 @@
+1:1 IDENT abc  [kind=Ident]
+2:1 IDENT abc  [kind=Ident]
+2:4 NUMBER 1  [kind=Number]
+3:1 <非法字符> _  [kind=Error]
+3:2 IDENT x  [kind=Ident]
+4:1 IDENT Abc  [kind=Ident]
+5:1 <eof>  [kind=Eof]
+-- diagnostics --
+3:1 error E1001: 非法字符 '_'

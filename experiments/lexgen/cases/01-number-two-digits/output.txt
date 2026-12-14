@@ -1,0 +1,6 @@
+1:1 NUMBER 12  [kind=Number]
+1:3 <非法字符> 3  [kind=Error]
+2:1 NUMBER 42  [kind=Number]
+3:1 <eof>  [kind=Eof]
+-- diagnostics --
+1:3 error E1001: 非法字符 '3'

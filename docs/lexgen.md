@@ -67,3 +67,18 @@ ctest --test-dir build --output-on-failure
 ## 8. 规则注释核对（#6）
 
 核对 `specs/mini-c.lex` 第 9–10 行：最长匹配（回退到最后接受态）与等长优先级（按规则声明顺序）分别描述，未混淆；技术文档 §4.1 的三条规则表述一致。本轮无需修改，仅记录核对结论。
+
+## 9. 规则变化实验（#6）
+
+独立规则副本、输入、实际输出与解释保存在 [`experiments/lexgen/`](../experiments/lexgen/README.md)，`specs/mini-c.lex` 未改动。实验由 `experiments/lexgen/run.ps1` 复现：对每个用例调用 `mc-gen` 重新生成词法表，再用 `experiments/lexgen/runner.cpp` 链接实验表并实际运行 `front/scanner`，核对提交的 `output.txt`。
+
+| 用例 | 规则变化 | 实际结果摘要 |
+|---|---|---|
+| `01-number-two-digits` | `NUMBER` 改为 `[0-9][0-9]` | `123` 得 `NUMBER 12`，剩余 `3` 报 `E1001`；`42` 正常 |
+| `02-ident-baseline` | 原 `IDENT [A-Za-z_][A-Za-z0-9_]*` | `abc`/`abc1`/`_x`/`Abc` 均为 `IDENT` |
+| `03-ident-narrow` | `IDENT` 改为 `[A-Za-z]+` | `abc1` → `IDENT abc` + `NUMBER 1`；`_x` → `E1001` + `IDENT x` |
+| `04-longest-match-keywords` | 原规则 | `int` 为关键字而 `intx` 为 `IDENT`；`<`/`<=` 与 `=`/`==` 按最长匹配 |
+| `05-order-eq-first` | `EQ`/`ASSIGN` 均匹配 `=`，`EQ` 在前 | `=` → `Eq` |
+| `06-order-assign-first` | 同 05 但 `ASSIGN` 在前 | `=` → `Assign` |
+
+验证（2026-12-14，Windows，g++ 16.2.0，MinGW Makefiles 构建的 `mc-gen`）：`run.ps1` 6 个用例全部通过，`output.txt` 与重新运行结果一致；详细命令与现象见实验目录 README。`mc-gen` 当前会因 `parsegen` 尚未实现而以退出码 3 结束，词法表在此之前已经写出，脚本以生成物存在为准并在 README 记录该限制。
