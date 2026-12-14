@@ -44,6 +44,35 @@
 - 对每个点后符号分别右移并求闭包。先按完整 LR(1) 项集合去重。所有状态构造完再按去掉展望符的项集合分组，合并展望符并重定向转移。
 - 终结符转移写 ACTION，非终结符转移写 GOTO。完成项仅在其展望符上归约，增广完成项在 $ 上接受。记录冲突格中的全部候选动作，避免静默覆盖。
 
+## 分阶段检查
+
+项目中的 [lr.h](../../../src/parsegen/lr.h) 提供增广文法、FIRST 集、LR 项和调试输出的表示。调用 `augment(input)` 取得独立副本后，用 `result.grammar` 查符号与产生式，初始项写成 `{result.startRule, 0, result.eof}`。这里的 EOF 是增广文法的符号编号，不能把扫描器的 TokenKind 数值直接当下标。判断终结符要用 `symbol.terminal`，因为新增的 $ 排在原有非终结符之后。
+
+[check.py](check.py) 用 Python 3 标准库核对调试输出。它接受待测程序路径，独立于正式 mc-gen 命令。可按下面的顺序逐步接入，在仓库根目录运行，将路径替换为自己的调试程序。
+
+```powershell
+$exe = "./build/lr-debug.exe"  # 替换为实际调试程序路径
+python -X utf8 tests/fixtures/lr/check.py $exe --stage first
+python -X utf8 tests/fixtures/lr/check.py $exe --stage lr1
+python -X utf8 tests/fixtures/lr/check.py $exe --stage lalr
+python -X utf8 tests/fixtures/lr/check.py $exe --stage table
+```
+
+省略 `--stage` 可顺序检查四个阶段。脚本调用 `调试程序 文法路径 模式`，在标准输出读取 UTF-8 文本。每个阶段都输出原文法非终结符的 FIRST 行。状态编号从 I0 开始，其余按转移目标核对。
+
+| 阶段 | 模式 | 用 nullable.y 举例 |
+| --- | --- | --- |
+| FIRST | `--first` | 调用 format_first，得到 `FIRST A a ε`。空集合中没有 ε |
+| LR(1) | `--lr1` | 输出 `LR1 5`，每个状态先输出一行 `I0` 这样的编号，再逐行输出 format_item 结果和 `EDGE A 3` 这样的转移 |
+| 合并 | `--lalr` | 摘要换成 `LR1 5 LALR 5`，输出合并后的项和转移 |
+| 分析表 | `verbose` | 保留合并后的摘要和项，转移改为 `ACTION b r2`、`GOTO A 3` 等表项，末尾输出 `conflicts 0` |
+
+冲突单独占一行，如 `conflict I4 PLUS r0 s3 -> reject`。可消解的悬空 else 用 `-> shift`，同时输出实际移进动作。表阶段遇到不可消解冲突时返回 2，正常返回 0。前三阶段不建表，即使是冲突文法也能检查项集。
+
 ## 验证范围
 
-本轮使用独立教学程序调用项目的 read_grammar_file，并用独立走表测试核对 29 组输入。参考状态数对应 develop 的 b6e00fb 版本及其增广方式。以上结果未纳入项目 CI，正式生成器与 #14 驱动接入后还要重新验证。生成式工具辅助准备了教学程序、测试样例和说明，课程提交时应据实记录用途。
+项目 CTest 的 5 个 LR 用例覆盖增广、编号、调试输出、项的去重和样例读取。四阶段检查另外用独立教学程序运行，检查小文法的手算结果、典型转移与冲突、mini-C 的状态数和部分 FIRST。它不会逐格验证 mini-C 的整张表。
+
+2026-12-14 的独立实验中，29 组 token 输入通过走表检查。另用项目扫描器对 5 份源码各测试两次，第一次使用原文法，第二次只把 WriteStmt 中的 Expr 换为 IDENT。两次状态数相同，但 `write(1 + x);` 和含 `write(0 - sum);` 的 demo.mc 只有原文法接受，`write(x);` 两次都接受。由此可见验收时还需要检查语言行为。实验未修改仓库规格。
+
+独立实验和四阶段检查尚未纳入项目 CI。正式生成器与 #14 驱动接入后还需重新验证。生成式工具辅助准备了教学程序、增广与调试代码、测试和说明，课程材料需如实记录用途。
