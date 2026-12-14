@@ -1,6 +1,7 @@
 #include "front/sema.h"
 
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -18,19 +19,78 @@ struct Symbol {
     bool used = false;
 };
 
+std::optional<std::int64_t> checkedNeg(std::int64_t val) {
+    if (val == std::numeric_limits<std::int64_t>::min())
+        return std::nullopt;
+    return -val;
+}
+
+std::optional<std::int64_t> checkedAdd(std::int64_t lhs, std::int64_t rhs) {
+    constexpr auto kMax = std::numeric_limits<std::int64_t>::max();
+    constexpr auto kMin = std::numeric_limits<std::int64_t>::min();
+    if (rhs > 0 && lhs > kMax - rhs)
+        return std::nullopt;
+    if (rhs < 0 && lhs < kMin - rhs)
+        return std::nullopt;
+    return lhs + rhs;
+}
+
+std::optional<std::int64_t> checkedSub(std::int64_t lhs, std::int64_t rhs) {
+    constexpr auto kMax = std::numeric_limits<std::int64_t>::max();
+    constexpr auto kMin = std::numeric_limits<std::int64_t>::min();
+    if (rhs < 0 && lhs > kMax + rhs)
+        return std::nullopt;
+    if (rhs > 0 && lhs < kMin + rhs)
+        return std::nullopt;
+    return lhs - rhs;
+}
+
+std::optional<std::int64_t> checkedMul(std::int64_t lhs, std::int64_t rhs) {
+    if (lhs == 0 || rhs == 0)
+        return 0;
+    constexpr auto kMax = std::numeric_limits<std::int64_t>::max();
+    constexpr auto kMin = std::numeric_limits<std::int64_t>::min();
+    const std::uint64_t absL =
+        lhs < 0 ? (0ULL - static_cast<std::uint64_t>(lhs)) : static_cast<std::uint64_t>(lhs);
+    const std::uint64_t absR =
+        rhs < 0 ? (0ULL - static_cast<std::uint64_t>(rhs)) : static_cast<std::uint64_t>(rhs);
+    const bool negative = (lhs < 0) != (rhs < 0);
+    const std::uint64_t limit =
+        negative ? (static_cast<std::uint64_t>(kMax) + 1ULL) : static_cast<std::uint64_t>(kMax);
+    if (absL > limit / absR)
+        return std::nullopt;
+    const std::uint64_t prod = absL * absR;
+    if (negative) {
+        if (prod == static_cast<std::uint64_t>(kMax) + 1ULL)
+            return kMin;
+        return -static_cast<std::int64_t>(prod);
+    }
+    return static_cast<std::int64_t>(prod);
+}
+
+std::optional<std::int64_t> checkedDiv(std::int64_t lhs, std::int64_t rhs) {
+    if (rhs == 0)
+        return std::nullopt;
+    if (lhs == std::numeric_limits<std::int64_t>::min() && rhs == -1)
+        return std::nullopt;
+    return lhs / rhs;
+}
+
 // 仅用于 W2002（常量除零）的轻量常量求值；遇到变量、溢出或除零返回 nullopt。
 std::optional<std::int64_t> tryEvalConst(const AstNode& node) {
     switch (node.kind) {
     case NodeKind::IntLit: {
         if (node.name.empty())
             return std::nullopt;
+        constexpr auto kMax = std::numeric_limits<std::int64_t>::max();
         std::int64_t val = 0;
         for (char ch : node.name) {
             if (ch < '0' || ch > '9')
                 return std::nullopt;
-            if (val > 1000000000000LL)
+            const std::int64_t digit = ch - '0';
+            if (val > (kMax - digit) / 10)
                 return std::nullopt;
-            val = val * 10 + (ch - '0');
+            val = val * 10 + digit;
         }
         return val;
     }
@@ -40,7 +100,7 @@ std::optional<std::int64_t> tryEvalConst(const AstNode& node) {
         auto inner = tryEvalConst(*node.kids[0]);
         if (!inner)
             return std::nullopt;
-        return -(*inner);
+        return checkedNeg(*inner);
     }
     case NodeKind::Binary: {
         if (node.kids.size() != 2 || node.kids[0] == nullptr || node.kids[1] == nullptr)
@@ -50,16 +110,13 @@ std::optional<std::int64_t> tryEvalConst(const AstNode& node) {
         if (!lhs || !rhs)
             return std::nullopt;
         if (node.name == "+")
-            return *lhs + *rhs;
+            return checkedAdd(*lhs, *rhs);
         if (node.name == "-")
-            return *lhs - *rhs;
+            return checkedSub(*lhs, *rhs);
         if (node.name == "*")
-            return *lhs * *rhs;
-        if (node.name == "/") {
-            if (*rhs == 0)
-                return std::nullopt;
-            return *lhs / *rhs;
-        }
+            return checkedMul(*lhs, *rhs);
+        if (node.name == "/")
+            return checkedDiv(*lhs, *rhs);
         return std::nullopt;
     }
     default:
