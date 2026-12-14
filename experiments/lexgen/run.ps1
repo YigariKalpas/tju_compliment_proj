@@ -51,19 +51,29 @@ foreach ($case in $cases) {
     $input = Join-Path $case.FullName 'input.mc'
     $expectedPath = Join-Path $case.FullName 'output.txt'
     $work = Join-Path $workRoot $name
+    # Start from an empty directory so a failed generation can never reuse a stale table.
+    if (Test-Path $work) {
+        Remove-Item -Path $work -Recurse -Force
+    }
     New-Item -ItemType Directory -Force -Path $work | Out-Null
 
     $genLog = Join-Path $work 'mc-gen.log'
-    # mc-gen writes lexer.gen.cpp first, then parsegen may still be a TODO and exit 3;
-    # the generated table is what this experiment needs, so check the artifact directly.
+    # mc-gen writes lexer.gen.cpp first, then parsegen may still be a TODO and exit 3.
+    # Accept only exit 0 or the known placeholder exit 3, and require a freshly generated table.
     $oldPref = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     & $McGen $rules $grammar '--out' $work *> $genLog
     $genExit = $LASTEXITCODE
     $ErrorActionPreference = $oldPref
     $table = Join-Path $work 'lexer.gen.cpp'
+    if (($genExit -ne 0) -and ($genExit -ne 3)) {
+        Write-Host ("[FAIL] " + $name + ": mc-gen exited " + $genExit + " (expected 0 or placeholder 3)")
+        Get-Content $genLog -Encoding utf8 | ForEach-Object { Write-Host ("    " + $_) }
+        $failed++
+        continue
+    }
     if (-not (Test-Path $table)) {
-        Write-Host ("[FAIL] " + $name + ": mc-gen produced no lexer.gen.cpp (exit " + $genExit + ")")
+        Write-Host ("[FAIL] " + $name + ": mc-gen exited " + $genExit + " but produced no fresh lexer.gen.cpp")
         Get-Content $genLog -Encoding utf8 | ForEach-Object { Write-Host ("    " + $_) }
         $failed++
         continue

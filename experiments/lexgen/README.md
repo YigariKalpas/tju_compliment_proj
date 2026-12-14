@@ -44,7 +44,7 @@ g++ -std=c++17 -Wall -Wextra -Wpedantic -I src `
 .\build\lex-experiments\<case>\runner.exe experiments\lexgen\cases\<case>\input.mc build\lex-experiments\<case>\output.txt
 ```
 
-说明：当前 `mc-gen` 先生成 `lexer.gen.cpp`，随后 `parsegen::generate` 仍为 TODO 并以退出码 3 结束；实验只依赖已经写出的词法表，脚本以生成文件是否存在作为成功条件。`parsegen` 实现后退出码会恢复正常，无需改动本实验。
+说明：当前 `mc-gen` 先生成 `lexer.gen.cpp`，随后 `parsegen::generate` 仍为 TODO 并以退出码 3 结束。`run.ps1` 每次先清空 `build/lex-experiments/<case>` 再调用生成器，只接受退出码 0 或已知的占位退出码 3，且要求本次确实新生成 `lexer.gen.cpp`；生成失败不会复用旧表，也不会在 `-Update` 下改写基准，脚本返回非零。`parsegen` 实现后退出码恢复正常，无需改动本实验。
 
 ## 用例索引
 
@@ -59,7 +59,7 @@ g++ -std=c++17 -Wall -Wextra -Wpedantic -I src `
 
 ## 规则注释核对
 
-`specs/mini-c.lex` 第 8–11 行分别描述最长匹配（回退到最后接受态）与等长优先级（按规则声明顺序取先者），没有把两者混为一谈；技术文档 §4.1 的三条规则表述一致。因此不需要修改规则注释，核对结论同步记录在 `docs/lexgen.md` §8。05/06 用实际运行验证了同长度时确实由声明顺序决定。
+`specs/mini-c.lex` 原注释第 10 行把“`==` 必须在 `=` 之前声明”作为等长优先级的推论，多字符运算符段标题也写了“必须先于单字符声明”，这不准确：`==` 长度为 2，在最长匹配阶段已经胜过 `=`，声明顺序只影响匹配长度相同的规则（`05`/`06` 实验验证）。已仅修改这些误导性注释，正式规则内容与顺序不变，6 个规则副本同步。核对与修正结论同步记录在 `docs/lexgen.md` §8。
 
 ## 工具辅助记录
 
