@@ -160,3 +160,30 @@ TEST(scanner_dump_keeps_identifier_lexeme_when_name_matches_token_label) {
     CHECK_EQ(lines[7], std::string("1:24 ;"));
     CHECK_EQ(lines[8], std::string("1:25 <eof>"));
 }
+
+TEST(scanner_keyword_prefix_is_identifier) {
+    // 关键字前缀不是关键字：intx 必须整体识别为 IDENT。
+    mc::DiagnosticSink diags;
+    const std::vector<mc::Token> tokens = scan_all("intx int x;", diags);
+    CHECK_EQ(tokens.size(), static_cast<std::size_t>(5));
+    CHECK_EQ(static_cast<int>(tokens[0].kind), static_cast<int>(mc::TokenKind::Ident));
+    CHECK_EQ(tokens[0].lexeme, std::string("intx"));
+    CHECK_EQ(static_cast<int>(tokens[1].kind), static_cast<int>(mc::TokenKind::KwInt));
+    CHECK_EQ(tokens[2].lexeme, std::string("x"));
+    CHECK_EQ(static_cast<int>(tokens[3].kind), static_cast<int>(mc::TokenKind::Semi));
+    CHECK_EQ(static_cast<int>(tokens[4].kind), static_cast<int>(mc::TokenKind::Eof));
+}
+
+TEST(scanner_skips_comment_at_eof_without_newline) {
+    // 文件末尾没有换行的行注释：注释吞到 EOF，Eof 位置在注释之后。
+    mc::DiagnosticSink diags;
+    const std::vector<mc::Token> tokens = scan_all("int x; // tail comment", diags);
+    CHECK_EQ(tokens.size(), static_cast<std::size_t>(4));
+    CHECK_EQ(static_cast<int>(tokens[0].kind), static_cast<int>(mc::TokenKind::KwInt));
+    CHECK_EQ(static_cast<int>(tokens[1].kind), static_cast<int>(mc::TokenKind::Ident));
+    CHECK_EQ(static_cast<int>(tokens[2].kind), static_cast<int>(mc::TokenKind::Semi));
+    CHECK_EQ(static_cast<int>(tokens[3].kind), static_cast<int>(mc::TokenKind::Eof));
+    CHECK_EQ(tokens[3].line, 1);
+    CHECK_EQ(tokens[3].col, 23);
+    CHECK(!diags.hasErrors());
+}
