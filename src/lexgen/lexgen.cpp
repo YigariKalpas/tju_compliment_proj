@@ -90,7 +90,7 @@ bool parse_spec(std::string_view text, LexSpec& spec, DiagnosticSink& diags) {
     return true;
 }
 
-bool generate(const std::string& spec_path, const std::string& out_dir, DiagnosticSink& diags) {
+bool compile_spec(const std::string& spec_path, DiagnosticSink& diags, CompiledLex& out) {
     // 路径按 UTF-8 解释：Windows 下 std::ifstream(std::string) 会按 ANSI 代码页打开，
     // 中文目录/文件名在非中文 ACP 或调用方直接传 UTF-8 时失败，故统一走 u8path。
     const std::filesystem::path input_path = std::filesystem::u8path(spec_path);
@@ -118,11 +118,20 @@ bool generate(const std::string& spec_path, const std::string& out_dir, Diagnost
         regexes.push_back(std::move(regex));
     }
 
-    const Nfa nfa = build_nfa(regexes);
-    const Dfa dfa = minimize(subset_construct(nfa));
+    out.spec = std::move(spec);
+    out.nfa = build_nfa(regexes);
+    out.dfa = subset_construct(out.nfa);
+    out.minDfa = minimize(out.dfa);
+    return true;
+}
+
+bool generate(const std::string& spec_path, const std::string& out_dir, DiagnosticSink& diags) {
+    CompiledLex compiled;
+    if (!compile_spec(spec_path, diags, compiled))
+        return false;
 
     std::string code;
-    if (!emit_scanner(spec, dfa, code, diags))
+    if (!emit_scanner(compiled.spec, compiled.minDfa, code, diags))
         return false;
 
     std::filesystem::path out_path = std::filesystem::u8path(out_dir);

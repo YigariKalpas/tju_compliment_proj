@@ -62,9 +62,10 @@ add_library(mc_lexgen STATIC
     src/lexgen/lexgen.cpp
     src/lexgen/regex.cpp
     src/lexgen/automata.cpp
+    src/lexgen/automata_export.cpp
     src/lexgen/codegen.cpp
 )
-target_link_libraries(mc_lexgen PUBLIC mc_common)
+target_link_libraries(mc_lexgen PUBLIC mc_common PRIVATE mc_viz)
 mc_set_warnings(mc_lexgen)
 
 # ── 语法生成器（B 线）────────────────────────────────────────────────────────
@@ -115,6 +116,7 @@ add_executable(mc_tests
     tests/unit/test_tac_lower.cpp
     tests/unit/test_scanner.cpp
     tests/unit/test_lexgen.cpp
+    tests/unit/test_lexgen_automata.cpp
     tests/unit/test_dot.cpp
     tests/unit/test_skeleton.cpp
 )

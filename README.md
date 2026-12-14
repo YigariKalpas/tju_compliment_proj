@@ -60,6 +60,8 @@ samples/demo.mc ──► token 流 → AST → 语义检查 → TAC（四元式
 
 文法读取已提供独立 C++ 接口，可读取 `.y` 为符号表与产生式列表；调用方式、编号约定和当前限制见[文法读取说明](docs/grammar-reader.md)。完整 LALR 表生成与源程序解析仍在后续任务中实现。
 
+词法自动机图与状态数已提供独立 C++ 导出接口，调用方式、DOT 编码、实测状态数与 Graphviz 产物见[自动机图说明](docs/lexgen-automata.md)；命令行 `--dump-nfa/--dump-dfa/--dump-min` 由 #18 CLI 接入。
+
 ```bash
 # 规则 → 分析器源码（生成的 .cpp 落到 gen/，随仓库提交并标注 generated）
 ./build/mc-gen specs/mini-c.lex specs/mini-c.y --out gen/
