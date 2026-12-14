@@ -58,11 +58,11 @@ ctest --test-dir build --output-on-failure
 - `tests/unit/test_golden_tokens.cpp`：遍历 `tests/golden/cases/*.mc`，与 `.expected.tokens` 逐行比对，失败打印首个差异行。
 - `tests/unit/test_lexgen.cpp`：规则解析/生成确定性、CRLF、中文路径、诊断位置。
 
-## 7. 已知限制与待冻结口径
+## 7. 已知限制与口径
 
 - 块注释不支持；`E1002` 保留但不可达。
 - 字母表为 256 字节：非 ASCII 不能作为标识符字符。
-- 最长匹配、等长优先级、字母表、行列与 Error/Eof 等**口径尚未正式冻结**；待相关 Issue 通过后更新本文件与 `specs` 注释，冻结前以上述“当前实现”为准。
+- 文本格式已冻结（见 `tests/golden/README.md`，改动需全员通知）；其余匹配语义（等长优先级、字母表、行列、Error/Eof 等）如需调整，按 Issue 流程确认后同步 `specs` 注释、`tests/golden/README.md` 与本文件。
 
 ## 8. 规则注释核对（#6）
 
