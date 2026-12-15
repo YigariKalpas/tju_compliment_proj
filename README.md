@@ -56,9 +56,7 @@ samples/demo.mc ──► token 流 → AST → 语义检查 → TAC（四元式
 
 ### 3.2 生成器使用方式
 
-以下为目标使用流程，已实现的命令与产物以总进度 #11 的验收记录为准。新命令和页面完成时在对应 PR 更新本节。
-
-文法读取已提供独立 C++ 接口，可读取 `.y` 为符号表与产生式列表；调用方式、编号约定和当前限制见[文法读取说明](docs/grammar-reader.md)。完整 LALR 表生成与源程序解析仍在后续任务中实现。
+`mc-gen` 从规则生成词法表和 LALR 分析表，重新构建后生效。详见[文法读取说明](docs/grammar-reader.md)与[从 FIRST 到 LALR 分析表](docs/lalr.md)。源码解析和构造 AST 属于 #14。以下示例使用单配置构建目录，Visual Studio 的 Release 程序位于 `build/Release/`。
 
 词法自动机图与状态数已提供独立 C++ 导出接口，调用方式、DOT 编码、实测状态数与 Graphviz 产物见[自动机图说明](docs/lexgen-automata.md)；命令行 `--dump-nfa/--dump-dfa/--dump-min` 由 #18 CLI 接入。
 
@@ -66,7 +64,11 @@ samples/demo.mc ──► token 流 → AST → 语义检查 → TAC（四元式
 # 规则 → 分析器源码（生成的 .cpp 落到 gen/，随仓库提交并标注 generated）
 ./build/mc-gen specs/mini-c.lex specs/mini-c.y --out gen/
 
-# 单独看图
+cmake --build build --config Release
+./build/lr-debug specs/mini-c.y --summary
+./build/lr-debug tests/fixtures/lr/nullable.y verbose
+
+# 后续图形展示的目标命令
 ./build/mc samples/demo.mc --dump-nfa --dump-dfa --dump-min --dump-lr0
 dot -Tsvg out/dfa.dot -o out/dfa.svg
 ```
@@ -114,6 +116,7 @@ mini-c/
 │  ├─ errors/             # 错误用例：断言 错误码 + 行号
 │  └─ e2e/                # 端到端：解释执行结果 vs 期望
 ├─ samples/               # demo.mc 等演示源程序
+├─ experiments/           # 规则变化实验（独立规则副本、输入、实际输出与解释）
 ├─ docs/                  # 设计文档、图、过程截图、测试报告
 └─ tools/                 # 环境、本地 CI、出图与黄金文件比对脚本
 ```

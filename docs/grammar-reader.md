@@ -74,7 +74,7 @@ for (const auto& production : grammar->productions) {
 - 文件读取、嵌套中文目录及中文文件名、文件不存在、重复独立调用和诊断上限。
 - 裸空候选式和多行 empty 标记的位置，以及后续符号、错误的行列。错误定位覆盖 tab、BOM 和 CR-only 输入。
 
-本阶段仅提供可独立使用的读取接口。`parsegen::generate()` 和源程序解析仍为待实现入口，`mc-gen` 尚不能生成完整 LALR 表和驱动器；没有改动 AST 契约或 `gen/` 生成物。
+读取模块只提供独立文法接口。后续 `parsegen::generate()` 已使用此接口[生成 LALR 表](lalr.md)。源码解析、AST 归约动作由 #14 接入。
 
 2026-12-13 本地验证使用 Windows MSVC 19.44、Release 和 `MC_WERROR=ON`。当次 CTest 通过，共 58 个单元用例，其中本模块新增 9 个。7 项自检、版本冒烟和 clang-format 23.1.5 全库检查通过。当次完整回归使用英文目录入口，lexgen 中文路径故障的后续修复和独立验证见 [PR #31](https://github.com/YigariKalpas/tju_compliment_proj/pull/31)。文法读取接口的中文路径验证独立于该修复。PR #31 的合并状态以其页面为准。
 

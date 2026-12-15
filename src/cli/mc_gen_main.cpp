@@ -1,5 +1,4 @@
 // mc-gen —— 生成器入口（A/B 线产物落地）：specs/ 规则 → gen/ 分析器源码。
-// 骨架阶段：参数解析与诊断输出已就位，生成流程本身仍是 TODO（调用即抛 logic_error）。
 // 用法：mc-gen specs/mini-c.lex specs/mini-c.y --out gen
 #include <cstdio>
 #include <exception>
@@ -91,7 +90,7 @@ int main(int argc, char** argv) {
         std::printf("mc-gen: 生成完成 → %s\n", outDir.c_str());
         return 0;
     } catch (const std::exception& e) {
-        std::fprintf(stderr, "mc-gen: 尚未实现 —— %s\n", e.what());
+        std::fprintf(stderr, "mc-gen: 生成异常 —— %s\n", e.what());
         return 3;
     }
 }
