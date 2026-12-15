@@ -1,0 +1,168 @@
+#include "tinytest.h"
+
+#include <iostream>
+#include <limits>
+#include <sstream>
+#include <string>
+
+#include "front/ast_arena.h"
+#include "front/sema.h"
+#include "ir/interp.h"
+
+namespace {
+
+struct CaptureErrors {
+    std::ostringstream errors;
+    std::streambuf* previous = std::cerr.rdbuf(errors.rdbuf());
+    ~CaptureErrors() { std::cerr.rdbuf(previous); }
+};
+
+void expectSuccess(const mc::TacProgram& program, const std::string& input, const std::string& expected) {
+    std::istringstream in(input);
+    std::ostringstream out;
+    CaptureErrors capture;
+    CHECK_EQ(mc::interpret(program, in, out), 0);
+    CHECK_EQ(out.str(), expected);
+    CHECK_EQ(capture.errors.str(), "");
+}
+
+// 错误前的输出应保留，错误后的 write 不得执行。
+void expectFailure(const mc::Quad& bad, const std::string& reason, const std::string& input = "") {
+    mc::TacProgram program{{{"write", "1", "", ""}, bad, {"write", "2", "", ""}}};
+    std::istringstream in(input);
+    std::ostringstream out;
+    CaptureErrors capture;
+    CHECK(mc::interpret(program, in, out) != 0);
+    CHECK_EQ(out.str(), "1\n");
+    const std::string message = capture.errors.str();
+    CHECK(message.find("TAC #2, " + bad.op) != std::string::npos);
+    CHECK(message.find(reason) != std::string::npos);
+}
+
+const std::string kMin = std::to_string(std::numeric_limits<int>::min());
+const std::string kMax = std::to_string(std::numeric_limits<int>::max());
+
+}  // namespace
+
+TEST(interp_empty_program) {
+    expectSuccess({}, "", "");
+}
+
+TEST(interp_handwritten_read_mul_add_write) {
+    mc::TacProgram program{
+        {{"read", "", "", "x"}, {"*", "x", "2", "t1"}, {"+", "t1", "1", "t2"}, {"write", "t2", "", ""}}};
+    expectSuccess(program, "3", "7\n");
+}
+
+TEST(interp_lower_and_execute_issue4_sample) {
+    // #4 的统一样例：int x; read(x); x = x * 2 + 1; write(x);
+    using K = mc::NodeKind;
+    mc::AstArena arena;
+    auto* root = arena.make(K::Program, 1, 1);
+    auto* decl = arena.make(K::VarDecl, 1, 1, "x");
+    decl->kids = {nullptr};
+    auto* read = arena.make(K::Read, 2, 1);
+    read->kids = {arena.make(K::Ident, 2, 6, "x")};
+    auto* mul = arena.make(K::Binary, 3, 7, "*");
+    mul->kids = {arena.make(K::Ident, 3, 5, "x"), arena.make(K::IntLit, 3, 9, "2")};
+    auto* add = arena.make(K::Binary, 3, 11, "+");
+    add->kids = {mul, arena.make(K::IntLit, 3, 13, "1")};
+    auto* assign = arena.make(K::Assign, 3, 1);
+    assign->kids = {arena.make(K::Ident, 3, 1, "x"), add};
+    auto* write = arena.make(K::Write, 4, 1);
+    write->kids = {arena.make(K::Ident, 4, 7, "x")};
+    root->kids = {decl, read, assign, write};
+
+    mc::DiagnosticSink diags;
+    mc::check(*root, diags);
+    CHECK(!diags.hasErrors());
+    const mc::TacProgram program = mc::lower(*root, diags);
+    CHECK(!diags.hasErrors());
+    CHECK_EQ(mc::format(program), "read x\nt1 = x * 2\nt2 = t1 + 1\nx = t2\nwrite x\n");
+    expectSuccess(program, "3", "7\n");
+    expectSuccess(program, "-3", "-5\n");
+
+    // #8 的版本直接 write(x * 2 + 1)，没有中间的 x = t2。
+    root->kids = {decl, read, write};
+    write->kids = {add};
+    diags.clear();
+    mc::check(*root, diags);
+    CHECK(!diags.hasErrors());
+    const mc::TacProgram direct = mc::lower(*root, diags);
+    CHECK(!diags.hasErrors());
+    CHECK_EQ(mc::format(direct), "read x\nt1 = x * 2\nt2 = t1 + 1\nwrite t2\n");
+    expectSuccess(direct, "3", "7\n");
+}
+
+TEST(interp_assignment_negation_and_division_truncate_toward_zero) {
+    mc::TacProgram program{{{"read", "", "", "_n"},
+                            {"read", "", "", "den"},
+                            {"-", "_n", "1", "t1"},
+                            {"neg", "t1", "", "t2"},
+                            {"=", "t2", "", "_n"},
+                            {"/", "_n", "den", "t3"},
+                            {"write", "_n", "", ""},
+                            {"write", "t3", "", ""},
+                            {"/", "7", "-2", "t4"},
+                            {"write", "t4", "", ""}}};
+    expectSuccess(program, "  +008\n2\t", "-7\n-3\n-3\n");
+}
+
+TEST(interp_int_boundaries) {
+    mc::TacProgram program{{{"read", "", "", "x"},
+                            {"read", "", "", "y"},
+                            {"*", "x", "1", "t1"},
+                            {"+", "y", "0", "t2"},
+                            {"write", "t1", "", ""},
+                            {"write", "t2", "", ""},
+                            {"write", kMin, "", ""},
+                            {"write", kMax, "", ""}}};
+    const std::string pair = kMin + "\n" + kMax + "\n";
+    expectSuccess(program, pair, pair + pair);
+}
+
+TEST(interp_arithmetic_faults) {
+    expectFailure({"/", "9", "0", "t1"}, "除零");
+    expectFailure({"+", kMax, "1", "t1"}, "溢出");
+    expectFailure({"-", kMin, "1", "t1"}, "溢出");
+    expectFailure({"*", kMin, kMin, "t1"}, "溢出");
+    expectFailure({"neg", kMin, "", "t1"}, "溢出");
+    expectFailure({"/", kMin, "-1", "t1"}, "溢出");
+}
+
+TEST(interp_read_requires_a_complete_int) {
+    const mc::Quad read{"read", "", "", "x"};
+    expectFailure(read, "输入失败");
+    expectFailure(read, "输入失败", "  \n");
+    expectFailure(read, "无效", "abc");
+    expectFailure(read, "无效", "12abc");
+    expectFailure(read, "无效", "+-3");
+    expectFailure(read, "范围", kMax + "0");
+    expectFailure(read, "范围", kMin + "0");
+    expectFailure({"write", kMax + "0", "", ""}, "范围");
+}
+
+TEST(interp_values_are_local_to_one_call) {
+    expectSuccess({{{"=", "0", "", "x"}, {"+", "x", "1", "t1"}}}, "", "");
+    expectFailure({"write", "x", "", ""}, "未初始化");
+    expectFailure({"+", "2", "t1", "t2"}, "未初始化");
+    expectFailure({"=", "y", "", "y"}, "未初始化");
+}
+
+TEST(interp_invalid_quads) {
+    expectFailure({"bad_op", "", "", ""}, "未知");
+    expectFailure({"read", "", "", "12"}, "目标");
+    expectFailure({"=", "1", "", ""}, "目标");
+    expectFailure({"write", "", "", ""}, "缺少");
+    expectFailure({"+", "1", "", "t1"}, "缺少");
+    expectFailure({"neg", "1", "2", "t1"}, "多余");
+}
+
+TEST(interp_write_failure) {
+    std::istringstream in;
+    std::ostringstream out;
+    out.setstate(std::ios::badbit);
+    CaptureErrors capture;
+    CHECK(mc::interpret({{{"write", "1", "", ""}}}, in, out) != 0);
+    CHECK(capture.errors.str().find("输出失败") != std::string::npos);
+}
