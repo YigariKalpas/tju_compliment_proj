@@ -58,6 +58,8 @@ samples/demo.mc ──► token 流 → AST → 语义检查 → TAC（四元式
 
 `mc-gen` 从规则生成词法表和 LALR 分析表，重新构建后生效。详见[文法读取说明](docs/grammar-reader.md)与[从 FIRST 到 LALR 分析表](docs/lalr.md)。源码解析和构造 AST 属于 #14。以下示例使用单配置构建目录，Visual Studio 的 Release 程序位于 `build/Release/`。
 
+词法自动机图与状态数已提供独立 C++ 导出接口，调用方式、DOT 编码、实测状态数与 Graphviz 产物见[自动机图说明](docs/lexgen-automata.md)；命令行 `--dump-nfa/--dump-dfa/--dump-min` 由 #18 CLI 接入。
+
 ```bash
 # 规则 → 分析器源码（生成的 .cpp 落到 gen/，随仓库提交并标注 generated）
 ./build/mc-gen specs/mini-c.lex specs/mini-c.y --out gen/

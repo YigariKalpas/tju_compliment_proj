@@ -80,6 +80,16 @@ Dfa subset_construct(const Nfa& nfa);
 // 划分细化（Moore）：接受规则不同一律分开，保证最小化后语义不变。
 Dfa minimize(const Dfa& dfa);
 
+// 规则文件 → 正则 → NFA → DFA → 最小化 DFA 的共享编译结果。
+// generate() 与自动机图导出都走这一条路径，保证图与生成表来自同一份真实结构。
+struct CompiledLex {
+    LexSpec spec;
+    Nfa nfa;
+    Dfa dfa;
+    Dfa minDfa;
+};
+bool compile_spec(const std::string& spec_path, DiagnosticSink& diags, CompiledLex& out);
+
 // ── 代码与映射 ──────────────────────────────────────────────────────────────
 int token_kind_of(std::string_view name, bool* known);
 int keyword_kind_of(std::string_view text, bool* known);
