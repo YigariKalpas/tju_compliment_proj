@@ -1,0 +1,15 @@
+1:1 IDENT a
+1:2 <=
+1:4 IDENT b
+1:5 ==
+1:7 IDENT c
+1:8 <
+1:9 IDENT d
+1:10 =
+1:11 IDENT e
+1:12 &&
+1:14 IDENT f
+1:15 ||
+1:17 IDENT g
+1:18 ;
+2:1 <eof>

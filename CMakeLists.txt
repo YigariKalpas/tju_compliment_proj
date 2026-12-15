@@ -116,6 +116,7 @@ add_executable(mc_tests
     tests/unit/test_interp.cpp
     tests/unit/test_scanner.cpp
     tests/unit/test_lexgen.cpp
+    tests/unit/test_golden_tokens.cpp
     tests/unit/test_dot.cpp
     tests/unit/test_skeleton.cpp
 )
