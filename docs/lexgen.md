@@ -70,7 +70,7 @@ ctest --test-dir build --output-on-failure
 
 ## 9. 规则变化实验（#6）
 
-独立规则副本、输入、实际输出与解释保存在 [`experiments/lexgen/`](../experiments/lexgen/README.md)，`specs/mini-c.lex` 未改动。实验由 `experiments/lexgen/run.ps1` 复现：对每个用例调用 `mc-gen` 重新生成词法表，再用 `experiments/lexgen/runner.cpp` 链接实验表并实际运行 `front/scanner`，核对提交的 `output.txt`。
+独立规则副本、输入、实际输出与解释保存在 [`experiments/lexgen/`](../experiments/lexgen/README.md)。`specs/mini-c.lex` 仅修订了两处误导性注释，正式规则内容与声明顺序不变，6 个规则副本同步。实验由 `experiments/lexgen/run.ps1` 复现：每个用例先清空 `build/lex-experiments/<case>`，再调用 `mc-gen` 重新生成词法表（只接受退出码 0 或已知的 parsegen 占位退出码 3，且要求本次新生成 `lexer.gen.cpp`），然后用 `experiments/lexgen/runner.cpp` 链接实验表并实际运行 `front/scanner`，核对提交的 `output.txt`。
 
 | 用例 | 规则变化 | 实际结果摘要 |
 |---|---|---|
@@ -81,4 +81,4 @@ ctest --test-dir build --output-on-failure
 | `05-order-eq-first` | `EQ`/`ASSIGN` 均匹配 `=`，`EQ` 在前 | `=` → `Eq` |
 | `06-order-assign-first` | 同 05 但 `ASSIGN` 在前 | `=` → `Assign` |
 
-验证（2026-12-14，Windows，g++ 16.2.0，MinGW Makefiles 构建的 `mc-gen`）：`run.ps1` 6 个用例全部通过，`output.txt` 与重新运行结果一致；详细命令与现象见实验目录 README。`mc-gen` 当前会因 `parsegen` 尚未实现而以退出码 3 结束，词法表在此之前已经写出，脚本以生成物存在为准并在 README 记录该限制。
+验证（2026-12-14，Windows，g++ 16.2.0，MinGW Makefiles 构建的 `mc-gen`）：`run.ps1` 6 个用例全部通过，`output.txt` 与重新运行结果一致；详细命令与现象见实验目录 README。`mc-gen` 当前会因 `parsegen` 尚未实现而以退出码 3 结束，词法表在此之前已经写出；脚本每次清空用例构建目录，同时检查退出码（0 或占位 3）和本次新生成物，生成失败返回非零且不会在 `-Update` 下更新基准。`parsegen` 实现后占位退出码 3 的兼容逻辑可再收紧。
