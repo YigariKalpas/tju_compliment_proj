@@ -181,6 +181,10 @@ if (c) s;    -> If(kids=[c, s, nullptr])
 
 这是 B 线解析器与 C 线语义/TAC 遍历的公共契约；接口核对 Issue 为 [#4](https://github.com/YigariKalpas/tju_compliment_proj/issues/4)。
 
+### 6.2 顺序 TAC 解释执行
+
+`mc::interpret(program, in, out)` 可以执行手写或由 `mc::lower` 生成的顺序四元式。每次调用独立保存变量与临时量，支持赋值、四则运算、`neg`、`read` 和 `write`。运行时错误按 `ir/interp.h` 的约定写到标准错误流并返回非零值。样例、整数边界和验证命令见[解释器说明](docs/tac-interpreter.md)。控制流和命令行接入分别由 #17、#18 跟进。
+
 ---
 
 ## 7. 错误码约定
