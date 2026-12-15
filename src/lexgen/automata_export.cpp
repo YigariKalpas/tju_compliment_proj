@@ -30,6 +30,16 @@ std::string byte_text(std::size_t byte) {
         return "\\r";
     case '\t':
         return "\\t";
+    case '-':
+        // 字面量连字符若直接写成 '-'，会和区间分隔符混淆：[-!0] 与 [!-0] 会画成同一条
+        // [!-0] 边。用十六进制形式保留字符集含义。
+        return "\\x2D";
+    case ']':
+        return "\\x5D";
+    case '^':
+        return "\\x5E";
+    case '\\':
+        return "\\x5C";
     default:
         break;
     }

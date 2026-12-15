@@ -60,7 +60,7 @@ struct ExpectedCounts {
 };
 
 ExpectedCounts compute_expected(const std::string& spec_path) {
-    const std::string text = read_file(spec_path);
+    const std::string text = read_file(std::filesystem::u8path(spec_path));
     mc::DiagnosticSink diags;
     mc::lexgen::LexSpec spec;
     CHECK(mc::lexgen::parse_spec(text, spec, diags));
@@ -141,7 +141,7 @@ TEST(lexgen_automata_graphs_match_compiled_counts) {
 
 TEST(lexgen_automata_writes_dot_files) {
     const std::string out_dir = build_path("tmp_lexgen_graphs");
-    std::filesystem::create_directories(out_dir);
+    std::filesystem::create_directories(std::filesystem::u8path(out_dir));
 
     mc::DiagnosticSink diags;
     mc::lexgen::AutomataGraphs graphs;
@@ -153,6 +153,46 @@ TEST(lexgen_automata_writes_dot_files) {
     CHECK_EQ(count_node_lines(graphs.nfaDot), static_cast<std::size_t>(graphs.nfaStates));
     CHECK_EQ(count_node_lines(graphs.dfaDot), static_cast<std::size_t>(graphs.dfaStates));
     CHECK_EQ(count_node_lines(graphs.minDot), static_cast<std::size_t>(graphs.minStates));
+}
+
+TEST(lexgen_automata_distinguishes_literal_hyphen_from_range) {
+    const std::string literal_path = build_path("tmp_automata_literal_hyphen.lex");
+    const std::string range_path = build_path("tmp_automata_range_hyphen.lex");
+    {
+        std::ofstream out(std::filesystem::u8path(literal_path), std::ios::binary);
+        out << "IDENT [-!0]\n";
+    }
+    {
+        std::ofstream out(std::filesystem::u8path(range_path), std::ios::binary);
+        out << "IDENT [!-0]\n";
+    }
+
+    mc::DiagnosticSink diags;
+    const std::optional<mc::lexgen::AutomataGraphs> literal_graphs =
+        mc::lexgen::build_automata_graphs(literal_path, diags);
+    const std::optional<mc::lexgen::AutomataGraphs> range_graphs =
+        mc::lexgen::build_automata_graphs(range_path, diags);
+    CHECK(literal_graphs.has_value());
+    CHECK(range_graphs.has_value());
+    CHECK(!diags.hasErrors());
+    if (!literal_graphs || !range_graphs)
+        return;
+
+    CHECK(literal_graphs->nfaDot != range_graphs->nfaDot);
+    CHECK(literal_graphs->dfaDot != range_graphs->dfaDot);
+    CHECK(literal_graphs->minDot != range_graphs->minDot);
+    CHECK(literal_graphs->dfaDot.find("\\\\x2D") != std::string::npos);
+    CHECK(range_graphs->dfaDot.find("!-0") != std::string::npos);
+    CHECK(literal_graphs->dfaDot.find("!-0") == std::string::npos);
+
+    mc::DiagnosticSink compiled_diags;
+    mc::lexgen::CompiledLex literal_compiled;
+    mc::lexgen::CompiledLex range_compiled;
+    CHECK(mc::lexgen::compile_spec(literal_path, compiled_diags, literal_compiled));
+    CHECK(mc::lexgen::compile_spec(range_path, compiled_diags, range_compiled));
+    const std::size_t plus = static_cast<unsigned char>('+');
+    CHECK_EQ(literal_compiled.dfa.states[0].trans[plus], -1);
+    CHECK(range_compiled.dfa.states[0].trans[plus] >= 0);
 }
 
 TEST(lexgen_automata_reports_bad_spec) {

@@ -35,7 +35,7 @@ if (!mc::lexgen::write_automata_graphs("specs/mini-c.lex", "out", diags, &graphs
 - **NFA**（`digraph "nfa"`）：节点 `N0…Nn`，初态带 `（初态）`；Thompson 构造的接受态用双圈表示，标签写 `接受: <规则名>`，`%skip` 规则标为 `（skip）`；ε 边标签为 `ε`，字符边为 `[字符集]`。
 - **DFA**（`digraph "dfa"`）：节点 `D0…Dn`，子集构造后的初态带 `（初态）`；接受态双圈，标签写该状态命中的规则（按最小编号规则优先，与扫描器一致）。
 - **最小化 DFA**（`digraph "min"`）：节点 `M0…Mn`，Moore 划分先按接受规则分组再细化；初态/接受态标记同 DFA；其状态数应与 `gen/lexer.gen.cpp` 的 `kStateCount` 一致。
-- **边标签**：指向同一目标状态的边合并为一个标签，字符集取并集。字符集写成 `[A-Za-z0-9_]` 这样的紧凑形式；连续字符用 `A-Z` 区间，控制字符写 `\t`/`\n`/`\r`，不可打印或非 ASCII 字节写 `\xNN`。NFA 中同一对状态若同时有 ε 边和字符边，写作 `ε | [...]`。
+- **边标签**：指向同一目标状态的边合并为一个标签，字符集取并集。字符集写成 `[A-Za-z0-9_]` 这样的紧凑形式；连续字符用 `A-Z` 区间，控制字符写 `\t`/`\n`/`\r`，不可打印或非 ASCII 字节写 `\xNN`。为避免与区间分隔符混淆，字面量连字符写 `\x2D`，右方括号、脱字符和反斜杠分别写 `\x5D`、`\x5E`、`\x5C`；例如 `[-!0]` 与 `[!-0]` 分别显示为 `[!\x2D0]` 与 `[!-0]`。NFA 中同一对状态若同时有 ε 边和字符边，写作 `ε | [...]`。
 - DOT 由 `src/viz/dot.cpp` 的 `mc::viz::to_dot()` 生成，沿用 `fontname="Microsoft YaHei"` 与统一转义，可直接交给 Graphviz。
 
 ## 3. `specs/mini-c.lex` 实测状态数（2026-12-14）
@@ -71,6 +71,6 @@ dot -Tsvg build/tmp_lexgen_graphs/min.dot -o docs/img/lexgen-min.svg
 
 ## 5. 测试与文档同步
 
-- 新增 `tests/unit/test_lexgen_automata.cpp`（4 条用例）：图/状态数与独立编译结果一致、DOT 节点与接受态计数、DOT 文件写出、坏规则与写失败返回 `E9001`。
+- 新增 `tests/unit/test_lexgen_automata.cpp`（5 条用例）：图/状态数与独立编译结果一致、DOT 节点与接受态计数、字面量连字符与区间连字符标签可区分、DOT 文件写出、坏规则与写失败返回 `E9001`。
 - 导出错误沿用 `docs/error-codes.md` 的 `E9001`，未新增错误码。
 - 工具辅助记录：接口草案、实现、测试与文档由 AI 辅助完成；成员应能讲解 Thompson 构造、子集构造、Moore 划分按接受规则分组，以及上述 DOT 编码与状态数统计。

@@ -130,7 +130,7 @@
 <title>M0&#45;&gt;M8</title>
 <path fill="none" stroke="black" d="M85.81,-1442.29C114.78,-1475.63 158.47,-1524.47 199.24,-1564.42 208.77,-1573.76 219.14,-1583.35 229.41,-1592.56"/>
 <polygon fill="black" stroke="black" points="227.06,-1595.15 236.86,-1599.17 231.71,-1589.92 227.06,-1595.15"/>
-<text xml:space="preserve" text-anchor="middle" x="151.24" y="-1548.9" font-family="Microsoft YaHei" font-size="14.00">[&#45;]</text>
+<text xml:space="preserve" text-anchor="middle" x="151.24" y="-1548.9" font-family="Microsoft YaHei" font-size="14.00">[\x2D]</text>
 </g>
 <!-- M9 -->
 <g id="node10" class="node">

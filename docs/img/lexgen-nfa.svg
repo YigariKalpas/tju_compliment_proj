@@ -750,7 +750,7 @@
 <title>N43&#45;&gt;N44</title>
 <path fill="none" stroke="black" d="M205,-1603.24C230.63,-1590.66 270.34,-1571.19 305.64,-1553.88"/>
 <polygon fill="black" stroke="black" points="307.15,-1557.03 314.59,-1549.49 304.07,-1550.75 307.15,-1557.03"/>
-<text xml:space="preserve" text-anchor="middle" x="255.86" y="-1597.8" font-family="Microsoft YaHei" font-size="14.00">[&#45;]</text>
+<text xml:space="preserve" text-anchor="middle" x="255.86" y="-1597.8" font-family="Microsoft YaHei" font-size="14.00">[\x2D]</text>
 </g>
 <!-- N46 -->
 <g id="node47" class="node">
