@@ -56,15 +56,17 @@ samples/demo.mc ──► token 流 → AST → 语义检查 → TAC（四元式
 
 ### 3.2 生成器使用方式
 
-以下为目标使用流程，已实现的命令与产物以总进度 #11 的验收记录为准。新命令和页面完成时在对应 PR 更新本节。
-
-文法读取已提供独立 C++ 接口，可读取 `.y` 为符号表与产生式列表；调用方式、编号约定和当前限制见[文法读取说明](docs/grammar-reader.md)。完整 LALR 表生成与源程序解析仍在后续任务中实现。
+`mc-gen` 从规则生成词法表和 LALR 分析表，重新构建后生效。详见[文法读取说明](docs/grammar-reader.md)与[从 FIRST 到 LALR 分析表](docs/lalr.md)。源码解析和构造 AST 属于 #14。以下示例使用单配置构建目录，Visual Studio 的 Release 程序位于 `build/Release/`。
 
 ```bash
 # 规则 → 分析器源码（生成的 .cpp 落到 gen/，随仓库提交并标注 generated）
 ./build/mc-gen specs/mini-c.lex specs/mini-c.y --out gen/
 
-# 单独看图
+cmake --build build --config Release
+./build/lr-debug specs/mini-c.y --summary
+./build/lr-debug tests/fixtures/lr/nullable.y verbose
+
+# 后续图形展示的目标命令
 ./build/mc samples/demo.mc --dump-nfa --dump-dfa --dump-min --dump-lr0
 dot -Tsvg out/dfa.dot -o out/dfa.svg
 ```

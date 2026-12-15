@@ -15,7 +15,7 @@ option(MC_WERROR "把编译告警当作错误（CI 与本地默认都建议开�
 # ── 告警 ────────────────────────────────────────────────────────────────────
 function(mc_set_warnings target)
     if(MSVC)
-        target_compile_options(${target} PRIVATE /W4 /permissive- $<$<BOOL:${MC_WERROR}>:/WX>)
+        target_compile_options(${target} PRIVATE /utf-8 /W4 /permissive- $<$<BOOL:${MC_WERROR}>:/WX>)
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic
             $<$<BOOL:${MC_WERROR}>:-Werror>)
@@ -53,6 +53,7 @@ add_library(mc_front STATIC
     src/front/parser.cpp
     src/front/sema.cpp
     gen/lexer.gen.cpp
+    gen/parser.gen.cpp
 )
 target_link_libraries(mc_front PUBLIC mc_common)
 mc_set_warnings(mc_front)
@@ -71,9 +72,16 @@ mc_set_warnings(mc_lexgen)
 add_library(mc_parsegen STATIC
     src/parsegen/parsegen.cpp
     src/parsegen/grammar.cpp
+    src/parsegen/lr.cpp
+    src/parsegen/automaton.cpp
+    src/parsegen/table.cpp
 )
 target_link_libraries(mc_parsegen PUBLIC mc_common)
 mc_set_warnings(mc_parsegen)
+
+add_executable(lr-debug src/cli/lr_debug.cpp)
+target_link_libraries(lr-debug PRIVATE mc_parsegen)
+mc_set_warnings(lr-debug)
 
 # ── 中间代码（C 线）─────────────────────────────────────────────────────────
 add_library(mc_ir STATIC
@@ -106,6 +114,8 @@ add_executable(mc_tests
     tests/tinytest.cpp
     tests/unit/test_bitset.cpp
     tests/unit/test_grammar.cpp
+    tests/unit/test_lr.cpp
+    tests/unit/test_parsegen.cpp
     tests/unit/test_diagnostic.cpp
     tests/unit/test_token.cpp
     tests/unit/test_ast.cpp
@@ -126,3 +136,9 @@ target_compile_definitions(mc_tests PRIVATE MC_SOURCE_DIR="${CMAKE_CURRENT_SOURC
 target_link_libraries(mc_tests PRIVATE mc_common mc_front mc_lexgen mc_parsegen mc_ir mc_viz)
 mc_set_warnings(mc_tests)
 add_test(NAME unit COMMAND mc_tests)
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME lr_stages COMMAND "${Python3_EXECUTABLE}" -X utf8
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/lr/check.py" $<TARGET_FILE:lr-debug>)
+endif()

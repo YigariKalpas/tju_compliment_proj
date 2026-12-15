@@ -5,12 +5,6 @@
 #include <stdexcept>
 
 #include "front/parser.h"
-#include "parsegen/parsegen.h"
-
-TEST(skeleton_parsegen_is_explicit_todo) {
-    mc::DiagnosticSink diags;
-    CHECK_THROW(mc::parsegen::generate("specs/mini-c.y", "gen", diags), std::logic_error);
-}
 
 TEST(skeleton_front_parser_is_explicit_todo) {
     mc::DiagnosticSink diags;
