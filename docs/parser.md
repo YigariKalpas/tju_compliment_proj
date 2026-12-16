@@ -36,6 +36,8 @@ StatementList、Expr 等辅助节点不进入 AST。括号返回原表达式节�
 
 优先级、左结合与悬空 else 来自生成表。例如 1+2*3 的根为 +，右子为 *；8-3-1 左结合；else 绑定最近的未配对 if。
 
+Binary/Unary 的 name 使用 to_string(token.kind) 的规范运算符，Token.lexeme 仅保留源码拼写。改变词法规则后，同一个 TokenKind 的 AST/TAC 语义保持一致。Ident、IntLit、VarDecl 的名称仍使用原始词素。
+
 ## 诊断
 
 先扫描至 EOF。出现 Error token、已记录错误或诊断收集溢出时失败，非法词素不会进入 AST。词法警告在诊断未溢出时允许继续。此流程优先报告词法错误。
@@ -70,3 +72,7 @@ if (diags.hasErrors()) return;
 test_parser.cpp 覆盖空程序、语句顺序、可选槽位、AST 文本、全部关系运算、优先级、左结合、括号、最近 else、CRLF/tab、词法与语法错误、零容量诊断、数字原文、重复调用及长语句序列。
 
 真实源码 int x; read(x); x=x*2+1; write(x); 经 parse → check → lower → interpret，输入 3 输出 7。samples/demo.mc 已接通解析、语义与控制流 TAC。demo 的循环执行待 #17 联调。实际命令与完整回归结果随 PR 记录。
+
+规则变化回归由 CTest 的 parser_rule_eq、parser_rule_swap 自动执行。构建时用实际 mc-gen 重新生成两套独立词法表，各自链接真实 Scanner、解析器、语义检查和 TAC。实验 05 的 write(1=1); 必须得到 Binary == 及 t1 = 1 == 1、write t1；交换 PLUS/MINUS 后 write(7-2); 必须得到 Binary + 并实际执行输出 9，write(+2); 必须得到 Unary - 并输出 -2。测试同时检查原始 lexeme 和规范 format，正式 specs/ 与 gen/ 保持原样。
+
+develop 的顺序解释器尚不支持比较运算，因此 parser_rule_eq 的常规 CTest 核对到比较 TAC。与 #17 的比较解释器联调时可运行 parser-rule-eq eq-execute，验证输出 1。PR 中另记隔离联调所用提交与结果，#17 合入后可将此模式纳入常规 CTest。

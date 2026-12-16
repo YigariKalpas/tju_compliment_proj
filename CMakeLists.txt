@@ -145,3 +145,27 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME lr_stages COMMAND "${Python3_EXECUTABLE}" -X utf8
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/lr/check.py" $<TARGET_FILE:lr-debug>)
 endif()
+
+# Compile separate runners with rule-generated lexer tables. The public parser/IR
+# still come from mc_front/mc_ir; only lexer_tables() is supplied by each fixture.
+function(mc_parser_rule_test suffix rules)
+    set(output_dir "${CMAKE_CURRENT_BINARY_DIR}/parser-rule-${suffix}")
+    set(lexer "${output_dir}/lexer.gen.cpp")
+    add_custom_command(
+        OUTPUT "${lexer}"
+        BYPRODUCTS "${output_dir}/parser.gen.cpp"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${output_dir}"
+        COMMAND $<TARGET_FILE:mc-gen> "${CMAKE_CURRENT_SOURCE_DIR}/${rules}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/specs/mini-c.y" --out "${output_dir}"
+        DEPENDS mc-gen "${CMAKE_CURRENT_SOURCE_DIR}/${rules}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/specs/mini-c.y"
+        VERBATIM
+    )
+    add_executable(parser-rule-${suffix} tests/integration/parser_rule_changes.cpp "${lexer}")
+    target_link_libraries(parser-rule-${suffix} PRIVATE mc_ir)
+    mc_set_warnings(parser-rule-${suffix})
+    add_test(NAME parser_rule_${suffix} COMMAND parser-rule-${suffix} "${suffix}")
+endfunction()
+
+mc_parser_rule_test(eq experiments/lexgen/cases/05-order-eq-first/rules.lex)
+mc_parser_rule_test(swap tests/fixtures/parser/swapped-operators.lex)

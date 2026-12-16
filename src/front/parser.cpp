@@ -159,8 +159,9 @@ Value reduce(Reduction action, std::vector<Value>& rhs, const Token& look, AstAr
         out.node = make(arena, NodeKind::Write, rhs[0].token, {rhs[2].node});
         break;
     case Reduction::Binary:
-        out.node =
-            make(arena, NodeKind::Binary, rhs[1].token, {rhs[0].node, rhs[2].node}, rhs[1].token.lexeme);
+        // 规则可以改变 token 的拼写；AST 语义仍由识别出的 kind 决定。
+        out.node = make(arena, NodeKind::Binary, rhs[1].token, {rhs[0].node, rhs[2].node},
+                        to_string(rhs[1].token.kind));
         break;
     case Reduction::Ident:
         out.node = ident(arena, rhs[0].token);
@@ -172,7 +173,7 @@ Value reduce(Reduction action, std::vector<Value>& rhs, const Token& look, AstAr
         out.node = rhs[1].node;
         break;
     case Reduction::Neg:
-        out.node = make(arena, NodeKind::Unary, rhs[0].token, {rhs[1].node}, "-");
+        out.node = make(arena, NodeKind::Unary, rhs[0].token, {rhs[1].node}, to_string(rhs[0].token.kind));
         break;
     }
     return out;

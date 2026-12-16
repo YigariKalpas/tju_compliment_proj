@@ -14,6 +14,8 @@
 
 PLUS 查分析表的 PLUS 列，显示为 +，黄金格式仍为 `1:2 +`。D 的 CLI/页面直接复用上述公共查询。
 
+解析器构造 Binary/Unary 运算符时使用 to_string(kind) 的规范显示文本，不使用 lexeme。比如源文本 - 被规则识别为 PLUS，AST 是 Binary +；源文本 = 被识别为 EQ，AST 是 Binary ==。Ident、IntLit、VarDecl 名称继续保存源码词素，Token.lexeme 本身不修改。
+
 ## 名称与编号
 
 | 编号 | 文法名 | 显示文本 |
@@ -58,3 +60,5 @@ lexgen/codegen.cpp 的 token_kind_of、keyword_kind_of 保留原签名并委托�
 ## 验证
 
 test_token_mapping.cpp 独立列出 26 个终结符的期望名称、显示文本及编号，逐项核对双向查询、生成器与实际表列。另覆盖 EOF、Error、skip、未知名、非法枚举值和 PLUS 黄金格式。现有黄金 Token、生成物一致性测试继续运行。解析错误路径见 [解析器说明](parser.md)。
+
+parser_rule_eq、parser_rule_swap 使用实际重新生成的不同词法表验证“词素与规范运算符不同”的情况，检查扫描 kind/lexeme/format、AST 与解释执行结果。这样规则变化不会使 AST/TAC 的语义跟随源码拼写。
