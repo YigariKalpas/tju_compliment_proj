@@ -1,6 +1,6 @@
 # 自定义 token 声明与统一编号设计（#23 增强）
 
-> 状态：设计稿，尚未实现。核心链路通过 #20 验收后按余量评估是否实施；本设计不改动当前冻结的 `Token`/`Scanner` 契约，也不改变 `specs/mini-c.lex`、`specs/mini-c.y` 与既有输出。
+> 状态：设计稿（已按 PR #38 评审意见修订），尚未实现。核心链路通过 #20 验收后按余量评估是否实施；本设计不改动当前冻结的 `Token`/`Scanner` 契约，也不改变 `specs/mini-c.lex`、`specs/mini-c.y` 与既有输出。
 
 ## 1. 背景与现状
 
@@ -9,9 +9,9 @@
 | 位置 | 现状 | 问题 |
 |---|---|---|
 | `src/front/token.h` | 固定的 `enum class TokenKind`（`KwInt`…`Semi`、`Eof`、`Error` 共 28 值） | 新 token 必须修改公共头文件 |
-| `src/lexgen/codegen.cpp` | `token_kind_of()` / `keyword_kind_of()` 用硬编码表把规则名/关键字映射到枚举整数；未映射即 `E9001` | 生成器不能识别自定义 token；与运行时枚举重复维护 |
-| `src/front/token.cpp` | `to_string()`、`keyword_kind()` 硬编码 switch/if | 与生成表可能漂移 |
-| `src/parsegen/grammar.cpp` | 文法读取允许 `[A-Za-z_][A-Za-z0-9_]*` 的自定义符号名，文法 ID 与运行时 `TokenKind` **不相等** | 后续解析驱动需要显式映射，当前还没有共享名称/编号表 |
+| `src/lexgen/codegen.cpp` | `token_kind_of()` / `keyword_kind_of()` 已委托 `front/token.*` 的固定表；未映射即 `E9001` | 当前只支持内建名称，生成器不能识别自定义 token |
+| `src/front/token.cpp` | 固定表已有 `grammar_name`（ACTION 列名）、`to_string`（显示文本）、`token_kind_by_name`、`keyword_kind` 查询（#42） | 表仍是编译期固定数组，未由 `.lex` 生成 |
+| `src/parsegen/grammar.cpp` | 文法读取允许 `[A-Za-z_][A-Za-z0-9_]*` 的自定义符号名，文法 ID 与运行时 `TokenKind` **不相等** | 后续解析驱动需要显式映射，目前映射只覆盖内建 mini-C token |
 
 `specs/mini-c.lex` 当前有 22 条规则（含 `WS`、`COMMENT` 两条 skip），6 个关键字（`int if else while read write`），1 个 `IDENT`，其余为运算符/界符；`specs/mini-c.y` 声明 26 个终结符，恰好与运行时 26 个 token（20 个非 skip 规则 + 6 个关键字）同名对应。`Eof`/`Error` 是内部 token，不进入 `.y` 的 `%token`。
 
@@ -29,8 +29,8 @@
 目标：
 
 1. 在 `.lex` 中新增一个规则名即可声明新 token；在 `%keyword` 中新增一个词即可声明新关键字；生成、扫描、格式化与后续小文法识别都使用同一套名称与编号。
-2. 编号完全确定：不依赖哈希遍历、文件系统顺序或构建机器。
-3. 重复声明、非法名称、关键字与规则名冲突、`.y %token` 引用未知运行时名称都给出带位置的 `E9001` 诊断，且失败时不留下半成品生成物。
+2. 编号完全确定：按 `.lex` 文件的行列顺序，不依赖哈希遍历、文件系统顺序或构建机器。
+3. 重复声明、非法名称、关键字与规则名冲突、`.y %token` 引用未声明的运行时名称都给出带位置的 `E9001` 诊断，且失败时不留下半成品生成物。
 4. 已有 mini-C 行为与输出兼容：`specs/mini-c.lex`、`specs/mini-c.y` 不变，已有 token 输出、黄金文件、`Eof`/`Error`、skip 行为、`Token` 结构体形状不变。
 
 不变量：
@@ -46,41 +46,45 @@
 
 ### 3.1 编号规则
 
-1. **内建段**：固定 0–27 的保留名称/编号，与当前 `TokenKind` 同名同值。生成器内置这张固定表，保证旧 token 的编号与格式不漂移。
-2. **自定义段**：从 28 开始，按 `.lex` 自上而下的**首次声明顺序**分配：
-   - 先处理 `%keyword` 行（单词按出现顺序）；
-   - 再处理 `TOKEN <正则>` 规则行（跳过 `%skip` 规则）；
-   - 已声明过的名称不重复分配；内建名称必须恰好在对应位置使用一次（规则行声明 `IDENT`/`NUMBER`/运算符名，`%keyword` 声明 `int` 等 6 个词），其他位置再次使用视为重复/冲突；
-   - `%skip` 规则名只参与 `%skip` 完整性与规则存在性校验，不分配 token 编号。
+1. **内建段**：固定 0–27 的保留名称/编号，与当前 `TokenKind` 同名同值。生成器内置这张固定表，保证旧 token 的编号与格式不漂移；不要求每份 `.lex` 都声明全部内建名称，只使用其中实际声明的名称。
+2. **自定义段**：从 28 开始，按 `.lex` **源文件行、列统一顺序**首次声明分配（同一行从左到右）：
+   - `%keyword` 行中的词按出现列顺序参与排序，规则行 `TOKEN <正则>` 按其 TOKEN 的列位置参与排序，因此两者可以交错；
+   - `%skip` 规则名只参与 `%skip` 完整性与规则存在性校验，不分配 token 编号；
+   - 已声明过的名称不重复分配；内建名称在 `.lex` 中声明时绑定其保留编号，再次以任何形式声明视为重复/冲突；
+   - 只有实际声明的非 skip 名称可被 `.y` 的 `%token` 引用；未在本次 `.lex` 声明的内建名称（即使编号已保留）也不能被 `.y` 引用。
 3. 内建名与自定义名都必须是 `[A-Za-z_][A-Za-z0-9_]*`；`Eof`、`Error` 保留，声明即报错。
-4. 同一份 `.lex` 重复生成、哈希表实现变化、不同机器上生成，名称→编号映射逐字节一致；生成文件中不写时间戳或指针值。
+4. 确定性示例：若 `PERCENT` 规则行位于 `%keyword times` 之前（按行列顺序更靠前），则 `PERCENT=28`、`times=29`；若 `%keyword times` 在前、`PERCENT` 规则在后，则 `times=28`、`PERCENT=29`。两份输入分别重复生成结果一致。
+5. 同一份 `.lex` 重复生成、哈希表实现变化、不同机器上生成，名称→编号映射逐字节一致；生成文件中不写时间戳或指针值。
 
-### 3.2 生成物
+### 3.2 生成物与共享查询
 
 在现有 `gen/lexer.gen.cpp` 之外新增：
 
-- `gen/token_kinds.gen.h`：由内建固定枚举 + 自定义追加枚举组成，供 `src/front/token.h` 包含。内建枚举保持原名原值；自定义枚举使用可预测的 `Custom_<名字>`（`<名字>` 本身已是合法标识符），避免与现有枚举/宏冲突。`TokenKind` 仍是 `enum class TokenKind`，`Token.kind` 的类型不变。
+- `gen/token_kinds.gen.h`：由内建固定枚举 + 自定义追加枚举组成，供 `src/front/token.h` 包含。内建枚举保持原名原值；自定义枚举**按编号生成安全名称**（例如 `Custom28`，不以双下划线或 `_ + 大写字母` 开头，避免 `_X`、`A__B` 等输入生成 C++ 保留标识符），原始声明名只保存在名称表中。`TokenKind` 仍是 `enum class TokenKind`，`Token.kind` 的类型不变。
 - `gen/token_table.gen.cpp`（或同内容的 `.gen.h`）：提供名称↔编号、关键字表以及计数的只读查询函数，供 `to_string`、`keyword_kind`、解析驱动共享。
-
-建议的共享只读接口（实际名称由实现时与 B/D 对齐）：
+- 共享表必须**分别保存 `grammar_name` 和 `display_text`**，不能把两者合成一个函数；这与 #42 的当前 mini-C 固定表一致：
 
 ```cpp
-const char* token_name(TokenKind kind);                 // 现有 to_string 可委托给它
-std::optional<TokenKind> token_kind_by_name(std::string_view name);
-std::optional<TokenKind> keyword_kind(std::string_view text);
+const char* grammar_name(TokenKind kind);                 // ACTION 列名；Eof -> "$"；Error/无效 kind -> nullptr
+const char* to_string(TokenKind kind);                    // dump/诊断显示文本（display_text）；Eof -> "<eof>" 等
+std::optional<TokenKind> token_kind_by_name(std::string_view name);  // 按文法名反查，含 "$"；未知返回 nullopt
+std::optional<TokenKind> keyword_kind(std::string_view text);         // 按关键字原文反查，大小写敏感
 ```
 
-运行时 `token.cpp` 不再手写 switch/if：`to_string` 委托 `token_name`，`keyword_kind` 查生成关键字表；`lexgen` 代码生成器运行时使用自己解析出的动态 `TokenTable` 写入数字编号，不再包含 `token_kind_of()`/`keyword_kind_of()` 的硬编码映射。
+- `grammar_name`：普通终结符使用 `.y` 名称（如 `PLUS`、`ASSIGN`），`Eof` 单独映射为 `$`；`Error` 停止解析，不查询表；skip 不进表。
+- `display_text`/`to_string`：现有 `format`/dump 继续使用显示文本（`PLUS` 显示 `+`、`ASSIGN` 显示 `=`，黄金输出不变）；自定义普通 token 显示其声明名（不追加 `lexeme`），`Token.lexeme` 仍保留源码原文；自定义关键字显示关键字原文。
+- 运行时 `token.cpp` 不再手写 switch/if：`to_string`、`keyword_kind`、`grammar_name`、`token_kind_by_name` 查生成的 token 表；`lexgen` 代码生成器运行时使用自己解析出的动态 `TokenTable` 写入数字编号，不再包含硬编码映射。
 
 ### 3.3 生成期与运行时的分工
 
 - **生成期（`mc-gen`）**：`lexgen` 从 `.lex` 建立动态 `TokenTable`（名称、编号、是否关键字、是否 skip、声明位置），用它生成 `lexer.gen.cpp` 与 token 表生成物；`parsegen` 生成分析表/解析驱动时接收同一张表，把 `.y` 的终结符名称映射为运行时编号，并生成对应的名称查表/常量。新 token/关键字在生成器进程内即可识别，不依赖编译进 `mc-gen` 的旧枚举。
 - **运行期（被测程序/`mc`）**：编译 `gen/token_kinds.gen.h` 与 token 表；扫描器返回生成的 `TokenKind`；解析驱动按生成映射消费 token；`format`/诊断使用同一名称表。
-- **接口传递**：`parsegen` 目前是 B 线的 `generate(grammarPath, outDir, diags)` 占位接口。实施时建议增加可选的共享 `TokenTable` 参数/重载（由 `mc-gen` 在 lexgen 后传入），或由 `mc-gen` 先写出共享 manifest 再由 parsegen 读取；**无论选哪种，都不在 parsegen 中硬编码第二份 token 表**。具体签名在实施前与 B 确认，避免破坏 #13/#14 的现有接口。
+- **接口传递（已确认）**：`parsegen` 采用**进程内传 `const TokenTable&` 的 `generate` 重载**，由 `mc-gen` 在 lexgen 后传入同一张表，用 `%token` 校验未知名称；保留现有三参数 `generate(grammarPath, outDir, diags)` 入口用于独立文法测试，不改变已有调用方。不引入共享 manifest，也不在 parsegen 中硬编码第二份 token 表。`mc-gen` 沿用 #42 的 ACTION 列名（`grammar_name`）口径。
+- **失败写出顺序**：`mc-gen` 必须先在内存或临时目录完成 lexgen/parsegen 两端的校验与生成，全部成功后再替换目标目录；替换失败要能回滚。任何规则错误、文法错误、冲突或 `.y` 未知名称失败时，目标目录原有生成物必须逐字节不变。该项与 #41 的生成器失败口径一致，由 #41 收口实现与回归。
 
 ## 4. 诊断规则
 
-所有声明/映射类生成器输入错误沿用既有 `E9001`（见 `docs/error-codes.md`），写 `DiagnosticSink`，位置尽量精确到 `.lex`/`.y` 的行与列；生成失败返回 `false`/`nullopt`，不写出或覆盖本次目标生成物，`mc-gen` 以非 0 退出。
+所有声明/映射类生成器输入错误统一沿用 `E9001`（见 `docs/error-codes.md`），带行列写入 `DiagnosticSink`；生成失败返回 `false`/`nullopt`，不覆盖旧生成物，`mc-gen` 以非 0 退出。
 
 | 场景 | 触发条件 | 位置 |
 |---|---|---|
@@ -89,29 +93,30 @@ std::optional<TokenKind> keyword_kind(std::string_view text);
 | 名称冲突 | 关键字词与规则名相同；或规则/关键字使用 `Eof`/`Error` 等保留名；或同一内建名在非对应位置声明 | 后出现的声明处 |
 | 非法名称 | 规则名或关键字词不匹配 `[A-Za-z_][A-Za-z0-9_]*` | 该词所在行/列 |
 | 未知 `%skip` 规则 | `%skip` 引用了不存在的规则名 | 对应 `%skip` 声明（若无法精确到词，至少行号） |
-| 规则/关键字未映射 | 规则名/关键字无法进入共享表（沿用现有 `E9001` 语义） | 规则行/关键字行 |
-| `.y` 引用未知 token | `%token NAME` 在共享运行时表中不存在（例如拼错或只写了自定义规则但漏了对应关系） | `.y` 的 `%token` 声明处 |
+| `.y` 引用未知 token | `%token NAME` 在本次 `.lex` 已声明的非 skip 运行时名称表中不存在（拼错、未声明或被 skip） | `.y` 的 `%token` 声明处 |
 | 普通文法声明错误 | `%token` 重复、产生式引用未声明符号等 | 沿用 `parsegen`/grammar reader 现有 `E9001` 行为 |
 
-说明：`.y` 的 `%token` **不要求**与 `.lex` 的 token 集合完全相等（小文法可以只使用子集）；但用到的每个终结符都必须能在共享运行时表中找到名称。`.lex` 中未被任何文法使用的 token 合法（例如完整 mini-C 词法配一个只解析数字的小文法）。
+说明：`.y` 的 `%token` **不要求**与 `.lex` 的全部声明集合完全相等（小文法可以只使用子集）；但用到的每个终结符都必须属于本次 `.lex` 实际声明的非 skip 名称。`.lex` 中未被任何文法使用的已声明 token 合法。
 
 ## 5. 兼容性设计
 
 - `specs/mini-c.lex`、`specs/mini-c.y` 不改；生成器为内建名称保留固定编号和 `to_string` 文案，因此 `gen/lexer.gen.cpp` 的 `kindByState`/`transition`/`keywords` 数值不变，现有 26 个终结符与 6 个关键字输出不变。
-- `Token`/`Scanner`/`format` 契约保持不变；`Ident`、`Number`、`Error` 继续保留词素，关键字/运算符继续不重复词素。自定义普通 token 的显示名采用其声明名（不追加 `lexeme`，与现有运算符风格一致）；自定义关键字的显示名为关键字原文。此约定写入 `docs/error-codes.md` 相关说明与 `docs/custom-tokens.md`（实施时创建），并在黄金用例中固定。
-- 生成的枚举使用 `Custom_<名字>` 追加，原有 C++ 代码中所有 `TokenKind::KwInt` 等符号继续可用；`mc-gen` 通过动态表生成新代码，不要求重新编译生成器才能识别新名称。
+- `Token`/`Scanner`/`format` 契约保持不变；`Ident`、`Number`、`Error` 继续保留词素，关键字/运算符继续不重复词素。`grammar_name` 与 `display_text` 分离：`PLUS` 查 ACTION 的 `PLUS` 列、显示/黄金格式为 `+`；`Eof` 文法名 `$`、显示 `<eof>`；`Error` 停止解析，skip 不进表。
+- 自定义普通 token 的显示名采用其声明名（不追加 `lexeme`，与现有运算符风格一致），`Token.lexeme` 保留源码原文；自定义关键字的显示名为关键字原文。此约定写入 `docs/error-codes.md` 相关说明与 `docs/custom-tokens.md`（实施时创建），并在黄金用例中固定。
+- 生成的枚举使用按编号的安全名称追加（如 `Custom28`），原有 C++ 代码中所有 `TokenKind::KwInt` 等符号继续可用；`mc-gen` 通过动态表生成新代码，不要求重新编译生成器才能识别新名称。
 - 漂移测试：不仅检查 `lexer.gen.cpp`，也检查 `token_kinds.gen.h` 与 token 表生成物与每次重新生成的输出逐字节一致；`specs/mini-c.*` 的既有测试、黄金文件、规则实验脚本在自定义扩展后仍通过。
 
 ## 6. 新增一个 token 与一个关键字的验收样例（设计）
 
-独立规则副本中：
+独立规则副本中（故意让 `PERCENT` 规则行位于 `%keyword times` 之前，以验证交错声明的编号顺序）：
 
 ```text
-%keyword int if else while read write times
+%keyword int if else while read write
 %skip WS COMMENT
 IDENT       [A-Za-z_][A-Za-z0-9_]*
 NUMBER      [0-9]+
 PERCENT     %
+%keyword times
 ...
 ```
 
@@ -121,48 +126,57 @@ PERCENT     %
 %start Expr
 %token NUMBER PERCENT times
 Expr : NUMBER PERCENT NUMBER
-     | NUMBER times NUMBER
+     | NUMBER times NUMBER ;
 ```
 
 验收步骤：
 
-1. 生成：`mc-gen` 成功产出 token 表、词法表和该小文法的分析表/驱动；`PERCENT`、`times` 获得 28 起的确定编号。
-2. 扫描：`5%3` → `NUMBER 5`、`PERCENT %`、`NUMBER 3`；`5 times 3` 中 `times` 为关键字 token，`timesx` 仍为 `IDENT`；`format` 输出与约定一致。
+1. 生成：`mc-gen` 成功产出 token 表、词法表和该小文法的分析表/驱动；按源文件行列顺序，`PERCENT=28`、`times=29`。把 `%keyword times` 移到 `PERCENT` 规则之前，二者编号对调（`times=28`、`PERCENT=29`）。
+2. 扫描与显示：
+   - `5%3` 的扫描结果为 `Token(Number, "5")`、`Token(PERCENT, "%")`、`Token(Number, "3")`、`Eof`；`PERCENT` 的 `Token.lexeme` 保留原文 `"%"`。
+   - `format` 文本为 `1:1 NUMBER 5`、`1:2 PERCENT`、`1:3 NUMBER 3`、`1:4 <eof>`（普通自定义 token 显示声明名、不追加词素，与 §5 一致）。
+   - `5 times 3` 中 `times` 为关键字 token（`Token(times, "times")`，format 显示 `times`），`timesx` 仍为 `IDENT`。
 3. 小文法识别：`5%3` 与 `5 times 3` 均识别为 `Expr`；改回原 mini-C 规则后所有既有测试与黄金输出不变。
-4. 失败路径：重复 `PERCENT` 规则、重复 `times` 关键字、把 `times` 同时写成规则名、`.y` 写 `%token PERCENTX`，均在预期行列报 `E9001`，且不覆盖旧生成物。
+4. 失败路径：重复 `PERCENT` 规则、重复 `times` 关键字、把 `times` 同时写成规则名、`.y` 写 `%token PERCENTX` 或引用本次 `.lex` 未声明的名称，均在预期行列报 `E9001`；预置旧 `lexer.gen.cpp`/`parser.gen.cpp` 时失败前后哈希不变。
 
 ## 7. 测试计划
 
-- **token 声明/编号单元测试**：内建 28 值保持；自定义规则/关键字按首次声明顺序编号；重复声明、关键字/规则冲突、保留名、非法名称、未知 `%skip`、`.y %token` 未知名称的 `E9001` 与行列；`%keyword` 大小写敏感；同输入重复生成一致。
-- **生成物漂移测试**：`lexer.gen.cpp` 与 token 表/枚举生成物均与重新生成结果一致；编译后的 `TokenKind` 与名字表互逆（`token_kind_by_name(token_name(k)) == k`）。
+- **token 声明/编号单元测试**：内建 28 值保持；自定义规则/关键字按 `.lex` 行列顺序统一编号（含 `PERCENT`/`times` 两种先后顺序）；内建子集 `.lex` 只暴露实际声明名称；重复声明、关键字/规则冲突、保留名、非法名称、未知 `%skip`、`.y %token` 未知名称的 `E9001` 与行列；`%keyword` 大小写敏感；同输入重复生成一致。
+- **共享表与映射测试**：`grammar_name`/`display_text` 分离；26 个 mini-C 终结符逐项核对；`PLUS` 查 `PLUS` 列并显示 `+`、`Eof` 映射 `$`、`Error` 停止解析、skip 不进表；`token_kind_by_name(grammar_name(k)) == k`；未知名称返回 `nullopt`。
+- **生成物漂移测试**：`lexer.gen.cpp`、`token_kinds.gen.h` 与 token 表生成物均与重新生成结果一致。
 - **兼容回归**：现有 `mc_tests` 全量、黄金 token、规则变化实验脚本、`mc --selftest`、`mc-gen --version`；确认 `specs/`、`gen/lexer.gen.cpp` 数值无变化。
-- **端到端小文法**：第 6 节的 `PERCENT` + `times` 样例，扫描输出与解析结果对照手算；验证新的关键字不会把 `timesx` 误判为关键字，新的 `%` 不会被拆成其他 token。
+- **端到端小文法**：第 6 节样例的扫描与解析结果对照手算；验证 `timesx` 不被误判为关键字、`%` 不被拆成其他 token；区分 Token 种类+lexeme 与 `format` 显示文本。
+- **失败写出与回滚**：规则/文法错误、冲突、`.y` 未知名称失败时旧生成物逐字节不变；替换失败可回滚（与 #41 联调）。
 - **跨平台/格式**：Windows MSVC、Linux GCC/Clang、macOS Clang 的 CI 与 clang-format 23.1.5 检查通过。
 
 ## 8. 实施范围、顺序与风险
 
 实施范围（仅 #23 获批后）：
 
-- 新增共享 `TokenTable` 结构与 `.lex` 声明校验/编号（`src/lexgen` 或 `src/common`，具体归属与 A/B 分工确认）；
+- 新增共享动态 `TokenTable` 结构与 `.lex` 声明校验/行列排序编号（`src/lexgen` 或 `src/common`，具体归属与 A/B 分工确认）；
 - 修改 `lexgen/codegen.cpp` 去掉硬编码映射并生成 token 表/枚举；新增生成物与 CMake 接入；
 - 修改 `front/token.h`（包含生成枚举）、`front/token.cpp`（查询生成表）、`front/scanner.cpp`（使用生成的编号/关键字表）；
-- 与 B 对齐 `parsegen` 共享表参数/映射，更新解析驱动使用共享编号；
+- 与 B 对齐 `parsegen` 的 `const TokenTable&` `generate` 重载，保留三参数入口，更新解析驱动使用共享编号；
+- 与 D 对齐 #41 的失败写出顺序：先在内存/临时目录完成两端校验与生成，全部成功后再替换并支持回滚；
 - 测试、`docs/error-codes.md`、新的 `docs/custom-tokens.md`、README 与漂移检查更新。
 
 风险与缓解：
 
 - **枚举/生成物引导顺序**：生成头文件必须像 `gen/lexer.gen.cpp` 一样随仓库提交；首次实现先在本地用工具生成并提交，再编译验证；CMake Include 路径沿用现有 `src`/生成目录布局。
 - **公共头文件变动影响 C/D**：`TokenKind` 类型和 `Token` 结构不变，只扩展枚举并在 C 的语义/IR 代码中使用现有枚举名；实施前在 #23 评论中通知 B/C/D 并请 D 复核 CLI/页面输出。
-- **parsegen 接口变更**：采用重载/可选参数或共享 manifest，保留旧调用签名；与 B 的 #13/#14 合并窗口错开，避免接口冲突。
+- **parsegen 接口变更**：采用 `const TokenTable&` 重载并保留三参数入口；与 B 的 #13/#14 合并窗口错开，避免接口冲突。
 - **生成器不能依赖自身未生成的新枚举**：`mc-gen` 内始终用动态 `TokenTable` 完成名称→编号转换，生成的 `TokenKind` 仅供被编译的扫描器/解析器使用。
+- **失败写出**：与 #41 协调，先用临时目录/内存生成再替换；避免语法表失败时旧词法文件已被覆盖。
 - **增强不阻塞核心**：本设计文档不进入 `src/`、`gen/` 或 `specs/`；核心验收前不实现代码，若时间不足则仅保留本设计供后续评估。
 
-## 9. 需团队确认的开放问题
+## 9. 评审确认结论（原开放问题已答复）
 
-1. 是否接受“扩展 `TokenKind` 的生成枚举、保留内建数值/文案、`Token` 结构不变”的方案？（备选方案是固定枚举 + 通用 `Custom` kind，但会削弱强类型并影响现有 `to_string`/解析映射，不推荐。）
-2. 自定义 token 的生成枚举命名采用 `Custom_<名字>` 是否可接受？
-3. `parsegen` 共享表采用新增参数还是共享生成 manifest？（需 B 确认）
-4. 所有声明错误统一使用 `E9001` 是否合适，还是需要登记新的生成器错误码？
-5. 自定义普通 token 的 `format` 显示声明名是否可接受（与现有运算符展示风格一致）？
+以下为 @fangluyang7-debug 在 PR #38 复核中的确认结果：
 
-以上问题确认前，本文件只作为设计依据，不改动现有实现与契约。
+1. 接受“扩展 `TokenKind` 的生成枚举、保留内建 0–27 数值/文案、`Token` 结构与 `Scanner` 契约不变”的方案。
+2. 自定义枚举采用按编号的安全名称（如 `Custom28`），不直接用原始名称做 C++ 标识符，避免 `_X`、`A__B` 等产生保留标识符；原始名称保留在共享表中。
+3. `parsegen` 采用进程内 `const TokenTable&` 的 `generate` 重载，保留三参数入口供独立文法测试；`mc-gen` 传表校验 `%token`，沿用 #42 的文法名口径，不增加共享 manifest。
+4. 所有声明/映射错误沿用 `E9001`，带行列位置。
+5. 自定义普通 token 的 `format` 显示声明名，`Token.lexeme` 仍保留源码原文；关键字显示原文。
+
+本文件作为 #23 设计依据；实现仍按约定在 #20 核心验收后按余量评估，不阻塞当前交付。
