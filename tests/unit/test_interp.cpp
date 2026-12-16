@@ -135,6 +135,64 @@ TEST(interp_reports_original_instruction_after_jump) {
     CHECK(capture.errors.str().find("未初始化") != std::string::npos);
 }
 
+TEST(interp_lower_short_circuit_in_conditions_and_values) {
+    // #16 的条件样例加一个值上下文的 ||。两处 10 / x 都必须在 x 为 0 时跳过。
+    // int x; read(x);
+    // if (x != 0 && 10 / x > 1) write(1); else write(0);
+    // write(x == 0 || 10 / x > 1);
+    using K = mc::NodeKind;
+    mc::AstArena arena;
+    auto* root = arena.make(K::Program, 1, 1);
+    auto* decl = arena.make(K::VarDecl, 1, 1, "x");
+    decl->kids = {nullptr};
+    auto* read = arena.make(K::Read, 1, 8);
+    read->kids = {arena.make(K::Ident, 1, 13, "x")};
+
+    auto logical = [&](int line, int col, const char* relation, const char* op) {
+        auto* guard = arena.make(K::Binary, line, col + 2, relation);
+        guard->kids = {arena.make(K::Ident, line, col, "x"), arena.make(K::IntLit, line, col + 5, "0")};
+        auto* div = arena.make(K::Binary, line, col + 13, "/");
+        div->kids = {arena.make(K::IntLit, line, col + 10, "10"), arena.make(K::Ident, line, col + 15, "x")};
+        auto* test = arena.make(K::Binary, line, col + 17, ">");
+        test->kids = {div, arena.make(K::IntLit, line, col + 19, "1")};
+        auto* expr = arena.make(K::Binary, line, col + 7, op);
+        expr->kids = {guard, test};
+        return expr;
+    };
+
+    auto* branch = arena.make(K::If, 2, 1);
+    auto* yes = arena.make(K::Write, 2, 27);
+    yes->kids = {arena.make(K::IntLit, 2, 33, "1")};
+    auto* no = arena.make(K::Write, 2, 42);
+    no->kids = {arena.make(K::IntLit, 2, 48, "0")};
+    branch->kids = {logical(2, 5, "!=", "&&"), yes, no};
+    auto* write = arena.make(K::Write, 3, 1);
+    write->kids = {logical(3, 7, "==", "||")};
+    root->kids = {decl, read, branch, write};
+
+    mc::DiagnosticSink diags;
+    mc::check(*root, diags);
+    CHECK(!diags.hasErrors());
+    const auto program = mc::lower(*root, diags);
+    CHECK(!diags.hasErrors());
+    expectSuccess(program, "0", "0\n1\n");
+    expectSuccess(program, "2", "1\n1\n");
+    expectSuccess(program, "10", "0\n0\n");
+
+    // 反向验证：令 x == 0 成为 && 的左侧真值，必须实际执行除法并在此处停止。
+    branch->kids[0] = logical(2, 5, "==", "&&");
+    diags.clear();
+    mc::check(*root, diags);
+    const auto unsafe = mc::lower(*root, diags);
+    CHECK(!diags.hasErrors());
+    std::istringstream in("0");
+    std::ostringstream out;
+    CaptureErrors capture;
+    CHECK_EQ(mc::interpret(unsafe, in, out), 1);
+    CHECK_EQ(out.str(), "");
+    CHECK(capture.errors.str().find(", /): 除零") != std::string::npos);
+}
+
 TEST(interp_handwritten_read_mul_add_write) {
     mc::TacProgram program{
         {{"read", "", "", "x"}, {"*", "x", "2", "t1"}, {"+", "t1", "1", "t2"}, {"write", "t2", "", ""}}};
