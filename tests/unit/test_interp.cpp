@@ -42,10 +42,97 @@ void expectFailure(const mc::Quad& bad, const std::string& reason, const std::st
 const std::string kMin = std::to_string(std::numeric_limits<int>::min());
 const std::string kMax = std::to_string(std::numeric_limits<int>::max());
 
+// 即使条件不成立或指令不可达，非法标号也必须在第一次读写前报告。
+void expectInvalidControl(const mc::Quad& bad, const std::string& reason) {
+    mc::TacProgram program{{{"read", "", "", "x"},
+                            {"write", "x", "", ""},
+                            {"goto", "end", "", ""},
+                            {"label", "start", "", ""},
+                            bad,
+                            {"label", "end", "", ""}}};
+    std::istringstream in("42");
+    std::ostringstream out;
+    CaptureErrors capture;
+    CHECK_EQ(mc::interpret(program, in, out), 1);
+    CHECK_EQ(in.peek(), '4');
+    CHECK_EQ(out.str(), "");
+    CHECK(capture.errors.str().find("TAC #5, " + bad.op) != std::string::npos);
+    CHECK(capture.errors.str().find(reason) != std::string::npos);
+}
+
 }  // namespace
 
 TEST(interp_empty_program) {
     expectSuccess({}, "", "");
+}
+
+TEST(interp_handwritten_loop_and_conditional_exit) {
+    mc::TacProgram program{{{"read", "", "", "n"},
+                            {"=", "0", "", "sum"},
+                            {"label", "loop", "", ""},
+                            {">", "n", "0", "t1"},
+                            {"ifFalse", "t1", "", "done"},
+                            {"+", "sum", "n", "sum"},
+                            {"-", "n", "1", "n"},
+                            {"goto", "loop", "", ""},
+                            {"label", "done", "", ""},
+                            {"write", "sum", "", ""}}};
+    expectSuccess(program, "4", "10\n");
+    expectSuccess(program, "0", "0\n");
+}
+
+TEST(interp_branches_use_nonzero_truth_and_skip_unreached_operands) {
+    mc::TacProgram program{{{"read", "", "", "x"},
+                            {"if", "x", "", "truthy"},
+                            {"write", "0", "", ""},
+                            {"goto", "end", "", ""},
+                            {"label", "truthy", "", ""},
+                            {"ifFalse", "x", "", "end"},
+                            {"write", "1", "", ""},
+                            {"goto", "end", "", ""},
+                            {"write", "uninitialized", "", ""},
+                            {"label", "", "", "end"}}};
+    expectSuccess(program, "-2", "1\n");
+    expectSuccess(program, "0", "0\n");
+}
+
+TEST(interp_comparisons_produce_zero_or_one) {
+    mc::TacProgram program{{{"read", "", "", "x"}, {"read", "", "", "y"}}};
+    for (const char* op : {"<", "<=", ">", ">=", "==", "!="}) {
+        program.quads.push_back({op, "x", "y", "t1"});
+        program.quads.push_back({"write", "t1", "", ""});
+    }
+    expectSuccess(program, kMin + " " + kMax, "1\n1\n0\n0\n0\n1\n");
+    expectSuccess(program, "2 2", "0\n1\n0\n1\n1\n0\n");
+    expectSuccess(program, "3 -1", "0\n0\n1\n1\n0\n1\n");
+}
+
+TEST(interp_prevalidates_labels_and_targets_before_io) {
+    expectInvalidControl({"label", "start", "", ""}, "重复");
+    expectInvalidControl({"label", "", "", ""}, "标号");
+    expectInvalidControl({"label", "1bad", "", ""}, "标号");
+    expectInvalidControl({"label", "L1", "", "L2"}, "多余");
+    expectInvalidControl({"goto", "missing", "", ""}, "missing");
+    expectInvalidControl({"goto", "", "", ""}, "目标");
+    expectInvalidControl({"goto", "end", "", "start"}, "多余");
+    expectInvalidControl({"if", "0", "", "missing"}, "missing");
+    expectInvalidControl({"ifFalse", "1", "", ""}, "目标");
+    expectInvalidControl({"if", "", "", "end"}, "条件");
+    expectInvalidControl({"ifFalse", "1", "extra", "end"}, "多余");
+}
+
+TEST(interp_reports_original_instruction_after_jump) {
+    mc::TacProgram program{{{"goto", "L1", "", ""},
+                            {"read", "", "", "x"},
+                            {"label", "L1", "", ""},
+                            {"if", "x", "", "end"},
+                            {"label", "end", "", ""}}};
+    std::istringstream in("5");
+    std::ostringstream out;
+    CaptureErrors capture;
+    CHECK_EQ(mc::interpret(program, in, out), 1);
+    CHECK(capture.errors.str().find("TAC #4, if") != std::string::npos);
+    CHECK(capture.errors.str().find("未初始化") != std::string::npos);
 }
 
 TEST(interp_handwritten_read_mul_add_write) {
