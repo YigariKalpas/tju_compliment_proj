@@ -66,7 +66,7 @@ add_library(mc_lexgen STATIC
     src/lexgen/automata_export.cpp
     src/lexgen/codegen.cpp
 )
-target_link_libraries(mc_lexgen PUBLIC mc_common PRIVATE mc_viz)
+target_link_libraries(mc_lexgen PUBLIC mc_common PRIVATE mc_viz mc_front)
 mc_set_warnings(mc_lexgen)
 
 # ── 语法生成器（B 线）────────────────────────────────────────────────────────
@@ -119,6 +119,7 @@ add_executable(mc_tests
     tests/unit/test_parsegen.cpp
     tests/unit/test_diagnostic.cpp
     tests/unit/test_token.cpp
+    tests/unit/test_token_mapping.cpp
     tests/unit/test_ast.cpp
     tests/unit/test_ast_arena.cpp
     tests/unit/test_sema.cpp
@@ -130,7 +131,7 @@ add_executable(mc_tests
     tests/unit/test_lexgen_automata.cpp
     tests/unit/test_golden_tokens.cpp
     tests/unit/test_dot.cpp
-    tests/unit/test_skeleton.cpp
+    tests/unit/test_parser.cpp
 )
 target_include_directories(mc_tests PRIVATE tests)
 target_compile_definitions(mc_tests PRIVATE MC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"

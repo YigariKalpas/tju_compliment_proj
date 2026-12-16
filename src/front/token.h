@@ -56,6 +56,11 @@ struct Token {
 // 诊断文案用：关键字返回源码拼写（"int"），运算符返回符号（"<="），其余返回大写 TOKEN 名。
 const char* to_string(TokenKind kind);
 
+// ACTION 列名：PLUS 等普通终结符使用 .y 名称，Eof 使用 "$"。
+// Error 和无效 kind 返回 nullptr，不可送入语法分析表。
+const char* grammar_name(TokenKind kind);
+std::optional<TokenKind> token_kind_by_name(std::string_view name);
+
 // 词法 dump 的一行（黄金文件 .expected.tokens 按此比对）：`行:列 TOKEN [词素]`。
 // Ident/Number/Error 保留词素；关键字与运算符不重复源码拼写。
 std::string format(const Token& token);
