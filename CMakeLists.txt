@@ -149,7 +149,7 @@ endif()
 # Compile separate runners with rule-generated lexer tables. The public parser/IR
 # still come from mc_front/mc_ir; only lexer_tables() is supplied by each fixture.
 function(mc_parser_rule_test suffix rules)
-    set(output_dir "${CMAKE_CURRENT_BINARY_DIR}/parser-rule-${suffix}")
+    set(output_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/parser-rule-${suffix}")
     set(lexer "${output_dir}/lexer.gen.cpp")
     add_custom_command(
         OUTPUT "${lexer}"
