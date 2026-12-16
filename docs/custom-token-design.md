@@ -74,17 +74,18 @@ std::optional<TokenKind> keyword_kind(std::string_view text);         // 按关�
 - `grammar_name`：普通终结符使用 `.y` 名称（如 `PLUS`、`ASSIGN`），`Eof` 单独映射为 `$`；`Error` 停止解析，不查询表；skip 不进表。
 - `display_text`/`to_string`：现有 `format`/dump 继续使用显示文本（`PLUS` 显示 `+`、`ASSIGN` 显示 `=`，黄金输出不变）；自定义普通 token 显示其声明名（不追加 `lexeme`），`Token.lexeme` 仍保留源码原文；自定义关键字显示关键字原文。
 - 运行时 `token.cpp` 不再手写 switch/if：`to_string`、`keyword_kind`、`grammar_name`、`token_kind_by_name` 查生成的 token 表；`lexgen` 代码生成器运行时使用自己解析出的动态 `TokenTable` 写入数字编号，不再包含硬编码映射。
+- **生成物集合与替换粒度**：新增 `gen/token_kinds.gen.h`、`gen/token_table.gen.cpp`，与原有 `gen/lexer.gen.cpp`、`gen/parser.gen.cpp` 一起构成一套版本化生成物；原子替换与回滚必须覆盖全套文件，不能只替换其中一部分，避免旧新版本混用。
 
 ### 3.3 生成期与运行时的分工
 
 - **生成期（`mc-gen`）**：`lexgen` 从 `.lex` 建立动态 `TokenTable`（名称、编号、是否关键字、是否 skip、声明位置），用它生成 `lexer.gen.cpp` 与 token 表生成物；`parsegen` 生成分析表/解析驱动时接收同一张表，把 `.y` 的终结符名称映射为运行时编号，并生成对应的名称查表/常量。新 token/关键字在生成器进程内即可识别，不依赖编译进 `mc-gen` 的旧枚举。
 - **运行期（被测程序/`mc`）**：编译 `gen/token_kinds.gen.h` 与 token 表；扫描器返回生成的 `TokenKind`；解析驱动按生成映射消费 token；`format`/诊断使用同一名称表。
 - **接口传递（已确认）**：`parsegen` 采用**进程内传 `const TokenTable&` 的 `generate` 重载**，由 `mc-gen` 在 lexgen 后传入同一张表，用 `%token` 校验未知名称；保留现有三参数 `generate(grammarPath, outDir, diags)` 入口用于独立文法测试，不改变已有调用方。不引入共享 manifest，也不在 parsegen 中硬编码第二份 token 表。`mc-gen` 沿用 #42 的 ACTION 列名（`grammar_name`）口径。
-- **失败写出顺序**：`mc-gen` 必须先在内存或临时目录完成 lexgen/parsegen 两端的校验与生成，全部成功后再替换目标目录；替换失败要能回滚。任何规则错误、文法错误、冲突或 `.y` 未知名称失败时，目标目录原有生成物必须逐字节不变。该项与 #41 的生成器失败口径一致，由 #41 收口实现与回归。
+- **失败写出顺序**：`mc-gen` 必须先在内存或临时目录完成 lexgen/parsegen 两端的校验与生成，全部成功后再替换目标目录；替换失败要能回滚。任何规则错误、文法错误、冲突或 `.y` 未知名称失败时，目标目录原有全套生成物（含 `token_kinds.gen.h`、`token_table.gen.cpp`）必须逐字节不变。该项与 #41 的生成器失败口径一致，由 #41 收口实现与回归。
 
 ## 4. 诊断规则
 
-所有声明/映射类生成器输入错误统一沿用 `E9001`（见 `docs/error-codes.md`），带行列写入 `DiagnosticSink`；生成失败返回 `false`/`nullopt`，不覆盖旧生成物，`mc-gen` 以非 0 退出。
+所有声明/映射类生成器输入错误统一沿用 `E9001`（见 `docs/error-codes.md`），带行列写入 `DiagnosticSink`；生成失败返回 `false`/`nullopt`，不覆盖旧生成物。退出码统一为：成功 `0`；规则/文法/声明/冲突/未知名称/读写等可诊断生成错误 `1`（并输出 `E9001` 等诊断）；未预期异常 `3`。任何失败（含 `.y` 未知名称）时目标目录内**全套**旧生成物（`lexer.gen.cpp`、`parser.gen.cpp`、`token_kinds.gen.h`、`token_table.gen.cpp` 等）必须逐字节不变；替换失败必须回滚。
 
 | 场景 | 触发条件 | 位置 |
 |---|---|---|
@@ -102,6 +103,7 @@ std::optional<TokenKind> keyword_kind(std::string_view text);         // 按关�
 
 - `specs/mini-c.lex`、`specs/mini-c.y` 不改；生成器为内建名称保留固定编号和 `to_string` 文案，因此 `gen/lexer.gen.cpp` 的 `kindByState`/`transition`/`keywords` 数值不变，现有 26 个终结符与 6 个关键字输出不变。
 - `Token`/`Scanner`/`format` 契约保持不变；`Ident`、`Number`、`Error` 继续保留词素，关键字/运算符继续不重复词素。`grammar_name` 与 `display_text` 分离：`PLUS` 查 ACTION 的 `PLUS` 列、显示/黄金格式为 `+`；`Eof` 文法名 `$`、显示 `<eof>`；`Error` 停止解析，skip 不进表。
+- **AST/解析驱动语义**：解析与下游以 `TokenKind` 为准；AST 运算符节点（如 `Binary`）必须取共享显示文本（`to_string(kind)`），不得直接使用 `token.lexeme`；`Ident`/`IntLit`/变量声明名等字面量/标识符仍保留源码词素。规则变化实验中拼写与显示文本不同的规则（如 `EQ`/`ASSIGN` 同形、`PLUS`/`MINUS` 交换）必须让 AST/TAC 跟随识别出的 `TokenKind`，不得因词素拼写改变语义。
 - 自定义普通 token 的显示名采用其声明名（不追加 `lexeme`，与现有运算符风格一致），`Token.lexeme` 保留源码原文；自定义关键字的显示名为关键字原文。此约定写入 `docs/error-codes.md` 相关说明与 `docs/custom-tokens.md`（实施时创建），并在黄金用例中固定。
 - 生成的枚举使用按编号的安全名称追加（如 `Custom28`），原有 C++ 代码中所有 `TokenKind::KwInt` 等符号继续可用；`mc-gen` 通过动态表生成新代码，不要求重新编译生成器才能识别新名称。
 - 漂移测试：不仅检查 `lexer.gen.cpp`，也检查 `token_kinds.gen.h` 与 token 表生成物与每次重新生成的输出逐字节一致；`specs/mini-c.*` 的既有测试、黄金文件、规则实验脚本在自定义扩展后仍通过。
@@ -137,7 +139,7 @@ Expr : NUMBER PERCENT NUMBER
    - `format` 文本为 `1:1 NUMBER 5`、`1:2 PERCENT`、`1:3 NUMBER 3`、`1:4 <eof>`（普通自定义 token 显示声明名、不追加词素，与 §5 一致）。
    - `5 times 3` 中 `times` 为关键字 token（`Token(times, "times")`，format 显示 `times`），`timesx` 仍为 `IDENT`。
 3. 小文法识别：`5%3` 与 `5 times 3` 均识别为 `Expr`；改回原 mini-C 规则后所有既有测试与黄金输出不变。
-4. 失败路径：重复 `PERCENT` 规则、重复 `times` 关键字、把 `times` 同时写成规则名、`.y` 写 `%token PERCENTX` 或引用本次 `.lex` 未声明的名称，均在预期行列报 `E9001`；预置旧 `lexer.gen.cpp`/`parser.gen.cpp` 时失败前后哈希不变。
+4. 失败路径：重复 `PERCENT` 规则、重复 `times` 关键字、把 `times` 同时写成规则名、`.y` 写 `%token PERCENTX` 或引用本次 `.lex` 未声明的名称，均在预期行列报 `E9001` 并以退出码 1 失败；预置旧 `lexer.gen.cpp`、`parser.gen.cpp`、`token_kinds.gen.h`、`token_table.gen.cpp` 时失败前后哈希全部不变，替换失败可回滚。
 
 ## 7. 测试计划
 
@@ -146,7 +148,8 @@ Expr : NUMBER PERCENT NUMBER
 - **生成物漂移测试**：`lexer.gen.cpp`、`token_kinds.gen.h` 与 token 表生成物均与重新生成结果一致。
 - **兼容回归**：现有 `mc_tests` 全量、黄金 token、规则变化实验脚本、`mc --selftest`、`mc-gen --version`；确认 `specs/`、`gen/lexer.gen.cpp` 数值无变化。
 - **端到端小文法**：第 6 节样例的扫描与解析结果对照手算；验证 `timesx` 不被误判为关键字、`%` 不被拆成其他 token；区分 Token 种类+lexeme 与 `format` 显示文本。
-- **失败写出与回滚**：规则/文法错误、冲突、`.y` 未知名称失败时旧生成物逐字节不变；替换失败可回滚（与 #41 联调）。
+- **失败写出与回滚**：规则/文法错误、冲突、`.y` 未知名称失败时退出码为 1、诊断含 `E9001`，且 `lexer.gen.cpp`、`parser.gen.cpp`、`token_kinds.gen.h`、`token_table.gen.cpp` 等全套旧生成物逐字节不变；替换失败可回滚（与 #41 联调）。
+- **运算符语义回归**：AST 的运算符节点使用 `TokenKind` 的规范显示文本而非 `token.lexeme`；补充词素与显示文本不同的规则变化样例（如实验 05 的 `EQ`/`ASSIGN` 同形规则、`PLUS`/`MINUS` 交换），核对 AST/TAC 语义跟随 `TokenKind`，同时 `Ident`/`IntLit` 仍保留源码词素（与 #42/PR #43 口径一致）。
 - **跨平台/格式**：Windows MSVC、Linux GCC/Clang、macOS Clang 的 CI 与 clang-format 23.1.5 检查通过。
 
 ## 8. 实施范围、顺序与风险
@@ -166,17 +169,20 @@ Expr : NUMBER PERCENT NUMBER
 - **公共头文件变动影响 C/D**：`TokenKind` 类型和 `Token` 结构不变，只扩展枚举并在 C 的语义/IR 代码中使用现有枚举名；实施前在 #23 评论中通知 B/C/D 并请 D 复核 CLI/页面输出。
 - **parsegen 接口变更**：采用 `const TokenTable&` 重载并保留三参数入口；与 B 的 #13/#14 合并窗口错开，避免接口冲突。
 - **生成器不能依赖自身未生成的新枚举**：`mc-gen` 内始终用动态 `TokenTable` 完成名称→编号转换，生成的 `TokenKind` 仅供被编译的扫描器/解析器使用。
-- **失败写出**：与 #41 协调，先用临时目录/内存生成再替换；避免语法表失败时旧词法文件已被覆盖。
+- **失败写出**：与 #41 协调，先用临时目录/内存生成再替换；覆盖 `lexer.gen.cpp`、`parser.gen.cpp`、`token_kinds.gen.h`、`token_table.gen.cpp` 全套生成物的原子替换与回滚，退出码按 0/1/3 统一，避免语法表失败时旧词法文件已被覆盖。
 - **增强不阻塞核心**：本设计文档不进入 `src/`、`gen/` 或 `specs/`；核心验收前不实现代码，若时间不足则仅保留本设计供后续评估。
 
 ## 9. 评审确认结论（原开放问题已答复）
 
-以下为 @fangluyang7-debug 在 PR #38 复核中的确认结果：
+以下为 @fangluyang7-debug 在 PR #38 复核中的确认结果，以及 @mark03109 在 PR #38（`1aaa18b`）复核与 PR #43 评审中的补充确认：
 
 1. 接受“扩展 `TokenKind` 的生成枚举、保留内建 0–27 数值/文案、`Token` 结构与 `Scanner` 契约不变”的方案。
 2. 自定义枚举采用按编号的安全名称（如 `Custom28`），不直接用原始名称做 C++ 标识符，避免 `_X`、`A__B` 等产生保留标识符；原始名称保留在共享表中。
 3. `parsegen` 采用进程内 `const TokenTable&` 的 `generate` 重载，保留三参数入口供独立文法测试；`mc-gen` 传表校验 `%token`，沿用 #42 的文法名口径，不增加共享 manifest。
 4. 所有声明/映射错误沿用 `E9001`，带行列位置。
 5. 自定义普通 token 的 `format` 显示声明名，`Token.lexeme` 仍保留源码原文；关键字显示原文。
+6. 生成器退出码统一：成功 0；可诊断的生成错误 1（输出诊断）；未预期异常 3（与 #41 一致）。
+7. `token_kinds.gen.h`、`token_table.gen.cpp` 等新增生成物与 `lexer.gen.cpp`、`parser.gen.cpp` 一并纳入原子替换与回滚测试，失败时旧产物整套逐字节不变。
+8. 解析/下游 AST 语义以 `TokenKind` 为准：AST 运算符节点取规范显示文本（`to_string(kind)`），不直接使用 `token.lexeme`；`Ident`/`IntLit`/声明名仍保留源码词素。该口径与 PR #43 评审中 D 指出的规则变化场景一致。
 
 本文件作为 #23 设计依据；实现仍按约定在 #20 核心验收后按余量评估，不阻塞当前交付。
