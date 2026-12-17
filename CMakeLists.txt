@@ -101,9 +101,6 @@ mc_set_warnings(mc_viz)
 # ── 可执行入口 ──────────────────────────────────────────────────────────────
 # mc：源码编译、解释执行和图导出
 add_executable(mc src/cli/main.cpp src/cli/pipeline.cpp src/cli/graphviz.cpp)
-if(MINGW)
-    target_link_options(mc PRIVATE -municode)
-endif()
 target_link_libraries(mc PRIVATE mc_common mc_front mc_lexgen mc_parsegen mc_ir mc_viz)
 mc_set_warnings(mc)
 
@@ -111,6 +108,11 @@ mc_set_warnings(mc)
 add_executable(mc-gen src/cli/mc_gen_main.cpp)
 target_link_libraries(mc-gen PRIVATE mc_common mc_front mc_lexgen mc_parsegen)
 mc_set_warnings(mc-gen)
+if(MINGW)
+    foreach(tool mc mc-gen lr-debug)
+        target_link_options(${tool} PRIVATE -municode)
+    endforeach()
+endif()
 
 # ── 测试（自带轻量断言，不依赖外网；GoogleTest 可在内网可用时替换）──────────────
 enable_testing()
@@ -147,7 +149,8 @@ find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
     foreach(suite smoke pipeline errors svg)
         add_test(NAME cli_${suite} COMMAND "${Python3_EXECUTABLE}" -X utf8
-            "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/cli.py" $<TARGET_FILE:mc> ${suite})
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/cli.py" $<TARGET_FILE:mc> ${suite}
+            $<TARGET_FILE:mc-gen> $<TARGET_FILE:lr-debug>)
         set_tests_properties(cli_${suite} PROPERTIES TIMEOUT 60)
     endforeach()
     set_tests_properties(cli_svg PROPERTIES SKIP_RETURN_CODE 77)

@@ -1,11 +1,17 @@
 // 逐步打印语法生成器的真实结果，供调试和手算核对。
 #include <iostream>
 
+#include "cli/args.h"
 #include "parsegen/table.h"
 
 using namespace mc::parsegen;
 
-int main(int argc, char** argv) {
+#ifdef _WIN32
+int wmain(int argc, wchar_t** raw) {
+#else
+int main(int argc, char** raw) {
+#endif
+    const auto argv = mc::cli::utf8_args(argc, raw);
     const std::string mode = argc == 3 ? argv[2] : "";
     if (mode != "--first" && mode != "--lr1" && mode != "--lalr" && mode != "verbose" &&
         mode != "--summary") {

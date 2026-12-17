@@ -30,7 +30,7 @@ struct Options {
 
 Options parse_args(const std::vector<std::string>& args) {
     Options o;
-    for (std::size_t i = 0; i < args.size(); ++i) {
+    for (std::size_t i = 1; i < args.size(); ++i) {
         const auto& arg = args[i];
         if (arg == "--run")
             o.execute = true;

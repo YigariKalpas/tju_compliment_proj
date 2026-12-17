@@ -39,6 +39,16 @@ def smoke():
     p = invoke("--lex", "missing.lex", "--dump-min", status=1)
     assert b"E9001" in p.stderr
 
+    # Both tools consume UTF-8 paths, including native Windows wide arguments.
+    folder = Path("生成 测试")
+    folder.mkdir()
+    grammar = folder / "文法.y"
+    shutil.copyfile(ROOT / "specs/mini-c.y", grammar)
+    subprocess.run([sys.argv[3], rules, grammar, "--out", folder], timeout=15, check=True)
+    for name in ("lexer.gen.cpp", "parser.gen.cpp"):
+        assert (folder / name).read_bytes() == (ROOT / "gen" / name).read_bytes()
+    subprocess.run([sys.argv[4], grammar, "--summary"], timeout=15, check=True)
+
 
 def pipeline():
     for src in sorted(CASES.glob("*.mc")):

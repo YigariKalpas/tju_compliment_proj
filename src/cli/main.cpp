@@ -1,13 +1,12 @@
 #include <cstdio>
-#include <filesystem>
 #include <string>
-#include <vector>
 
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
 #endif
 
+#include "cli/args.h"
 #include "cli/pipeline.h"
 #include "common/bitset.h"
 #include "common/diagnostic.h"
@@ -75,10 +74,8 @@ int main(int argc, char** argv) {
         printUsage();
         return 2;
     }
-    std::vector<std::string> args;
-    for (int i = 1; i < argc; ++i)
-        args.push_back(std::filesystem::path(argv[i]).u8string());
-    const auto& arg = args.front();
+    const auto args = mc::cli::utf8_args(argc, argv);
+    const auto& arg = args[1];
     if (arg == "--version" || arg == "-v") {
         std::printf("%s %s\n", kName, kVersion);
         std::printf("C++ 标准: %ld\n", static_cast<long>(__cplusplus));
