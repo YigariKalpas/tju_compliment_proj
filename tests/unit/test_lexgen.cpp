@@ -37,6 +37,10 @@ TEST(lexgen_generates_tables_matching_repository) {
     CHECK(generated.rfind("// GENERATED - DO NOT EDIT", 0) == 0);
     // 仓库里的生成物必须与生成器输出一致；不一致说明忘了重新生成。
     CHECK_EQ(generated, read_file(std::filesystem::u8path(source_path("gen/lexer.gen.cpp"))));
+    CHECK_EQ(read_file(std::filesystem::u8path(out_dir) / "token_kinds.gen.h"),
+             read_file(std::filesystem::u8path(source_path("gen/token_kinds.gen.h"))));
+    CHECK_EQ(read_file(std::filesystem::u8path(out_dir) / "token_table.gen.cpp"),
+             read_file(std::filesystem::u8path(source_path("gen/token_table.gen.cpp"))));
 }
 
 TEST(lexgen_reports_bad_spec) {

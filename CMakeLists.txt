@@ -54,8 +54,10 @@ add_library(mc_front STATIC
     src/front/sema.cpp
     gen/lexer.gen.cpp
     gen/parser.gen.cpp
+    gen/token_table.gen.cpp
 )
 target_link_libraries(mc_front PUBLIC mc_common)
+target_include_directories(mc_front PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 mc_set_warnings(mc_front)
 
 # ── 词法生成器（A 线）────────────────────────────────────────────────────────
@@ -65,8 +67,9 @@ add_library(mc_lexgen STATIC
     src/lexgen/automata.cpp
     src/lexgen/automata_export.cpp
     src/lexgen/codegen.cpp
+    src/lexgen/token_table.cpp
 )
-target_link_libraries(mc_lexgen PUBLIC mc_common PRIVATE mc_viz mc_front)
+target_link_libraries(mc_lexgen PUBLIC mc_common PRIVATE mc_viz)
 mc_set_warnings(mc_lexgen)
 
 # ── 语法生成器（B 线）────────────────────────────────────────────────────────
@@ -106,7 +109,7 @@ mc_set_warnings(mc)
 
 # mc-gen：由 specs/ 生成分析器源码，产物落 gen/（README §3.2）
 add_executable(mc-gen src/cli/mc_gen_main.cpp)
-target_link_libraries(mc-gen PRIVATE mc_common mc_front mc_lexgen mc_parsegen)
+target_link_libraries(mc-gen PRIVATE mc_common mc_lexgen mc_parsegen)
 mc_set_warnings(mc-gen)
 
 # ── 测试（自带轻量断言，不依赖外网；GoogleTest 可在内网可用时替换）──────────────
@@ -120,6 +123,7 @@ add_executable(mc_tests
     tests/unit/test_diagnostic.cpp
     tests/unit/test_token.cpp
     tests/unit/test_token_mapping.cpp
+    tests/unit/test_token_table.cpp
     tests/unit/test_ast.cpp
     tests/unit/test_ast_arena.cpp
     tests/unit/test_sema.cpp
@@ -151,9 +155,11 @@ endif()
 function(mc_parser_rule_test suffix rules)
     set(output_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/parser-rule-${suffix}")
     set(lexer "${output_dir}/lexer.gen.cpp")
+    set(parser "${output_dir}/parser.gen.cpp")
+    set(token_kinds "${output_dir}/token_kinds.gen.h")
+    set(token_table "${output_dir}/token_table.gen.cpp")
     add_custom_command(
-        OUTPUT "${lexer}"
-        BYPRODUCTS "${output_dir}/parser.gen.cpp"
+        OUTPUT "${lexer}" "${parser}" "${token_kinds}" "${token_table}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${output_dir}"
         COMMAND $<TARGET_FILE:mc-gen> "${CMAKE_CURRENT_SOURCE_DIR}/${rules}"
             "${CMAKE_CURRENT_SOURCE_DIR}/specs/mini-c.y" --out "${output_dir}"
@@ -169,3 +175,39 @@ endfunction()
 
 mc_parser_rule_test(eq experiments/lexgen/cases/05-order-eq-first/rules.lex)
 mc_parser_rule_test(swap tests/fixtures/parser/swapped-operators.lex)
+
+# #23 自定义 token/关键字：用独立生成的 token 表、扫描器表和 LALR 表编译验证程序。
+set(custom_token_root "${CMAKE_CURRENT_BINARY_DIR}/generated/custom-tokens")
+set(custom_token_gen "${custom_token_root}/gen")
+set(custom_token_lexer "${custom_token_gen}/lexer.gen.cpp")
+set(custom_token_parser "${custom_token_gen}/parser.gen.cpp")
+set(custom_token_kinds "${custom_token_gen}/token_kinds.gen.h")
+set(custom_token_table "${custom_token_gen}/token_table.gen.cpp")
+add_custom_command(
+    OUTPUT "${custom_token_lexer}" "${custom_token_parser}" "${custom_token_kinds}" "${custom_token_table}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${custom_token_gen}"
+    COMMAND $<TARGET_FILE:mc-gen> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/custom-tokens/rules.lex"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/custom-tokens/grammar.y" --out "${custom_token_gen}"
+    DEPENDS mc-gen
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/custom-tokens/rules.lex"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/custom-tokens/grammar.y"
+    VERBATIM
+)
+add_executable(custom-tokens
+    tests/integration/custom_tokens.cpp
+    "${custom_token_lexer}"
+    "${custom_token_parser}"
+    "${custom_token_table}"
+    src/front/token.cpp
+    src/front/scanner.cpp
+)
+target_include_directories(custom-tokens BEFORE PRIVATE "${custom_token_root}")
+target_link_libraries(custom-tokens PRIVATE mc_common)
+mc_set_warnings(custom-tokens)
+add_test(NAME custom_tokens COMMAND custom-tokens)
+
+if(Python3_Interpreter_FOUND)
+    add_test(NAME mc_gen_e2e COMMAND "${Python3_EXECUTABLE}" -X utf8
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/mc_gen.py" $<TARGET_FILE:mc-gen>
+        "${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
