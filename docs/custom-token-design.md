@@ -1,6 +1,6 @@
 # 自定义 token 声明与统一编号设计（#23 增强）
 
-> 状态：设计稿（已按 PR #38 评审意见修订），尚未实现。核心链路通过 #20 验收后按余量评估是否实施；本设计不改动当前冻结的 `Token`/`Scanner` 契约，也不改变 `specs/mini-c.lex`、`specs/mini-c.y` 与既有输出。
+> 状态：#23 已按本设计实现，实际接口、生成物与验证见 [custom-tokens.md](custom-tokens.md)。本文件保留设计与评审依据；本设计不改动 `Token`/`Scanner` 契约，也不改变 `specs/mini-c.lex`、`specs/mini-c.y` 与既有输出。
 
 ## 1. 背景与现状
 
@@ -73,7 +73,7 @@ std::optional<TokenKind> keyword_kind(std::string_view text);         // 按关�
 
 - `grammar_name`：普通终结符使用 `.y` 名称（如 `PLUS`、`ASSIGN`），`Eof` 单独映射为 `$`；`Error` 停止解析，不查询表；skip 不进表。
 - `display_text`/`to_string`：现有 `format`/dump 继续使用显示文本（`PLUS` 显示 `+`、`ASSIGN` 显示 `=`，黄金输出不变）；自定义普通 token 显示其声明名（不追加 `lexeme`），`Token.lexeme` 仍保留源码原文；自定义关键字显示关键字原文。
-- 运行时 `token.cpp` 不再手写 switch/if：`to_string`、`keyword_kind`、`grammar_name`、`token_kind_by_name` 查生成的 token 表；`lexgen` 代码生成器运行时使用自己解析出的动态 `TokenTable` 写入数字编号，不再包含硬编码映射。
+- 运行时不再手写 switch/if：`to_string`、`keyword_kind`、`grammar_name`、`token_kind_by_name` 由生成的 token 表实现（`front/token.cpp` 只保留 `format`）；`lexgen` 代码生成器运行时使用自己解析出的动态 `TokenTable` 写入数字编号，不再包含硬编码映射。
 - **生成物集合与替换粒度**：新增 `gen/token_kinds.gen.h`、`gen/token_table.gen.cpp`，与原有 `gen/lexer.gen.cpp`、`gen/parser.gen.cpp` 一起构成一套版本化生成物；原子替换与回滚必须覆盖全套文件，不能只替换其中一部分，避免旧新版本混用。
 
 ### 3.3 生成期与运行时的分工
@@ -158,7 +158,7 @@ Expr : NUMBER PERCENT NUMBER
 
 - 新增共享动态 `TokenTable` 结构与 `.lex` 声明校验/行列排序编号（`src/lexgen` 或 `src/common`，具体归属与 A/B 分工确认）；
 - 修改 `lexgen/codegen.cpp` 去掉硬编码映射并生成 token 表/枚举；新增生成物与 CMake 接入；
-- 修改 `front/token.h`（包含生成枚举）、`front/token.cpp`（查询生成表）、`front/scanner.cpp`（使用生成的编号/关键字表）；
+- 修改 `front/token.h`（包含生成枚举）、`front/token.cpp`（只保留 `format`，查询由生成表提供）、`front/scanner.cpp`（使用生成的编号/关键字表）；
 - 与 B 对齐 `parsegen` 的 `const TokenTable&` `generate` 重载，保留三参数入口，更新解析驱动使用共享编号；
 - 与 D 对齐 #41 的失败写出顺序：先在内存/临时目录完成两端校验与生成，全部成功后再替换并支持回滚；
 - 测试、`docs/error-codes.md`、新的 `docs/custom-tokens.md`、README 与漂移检查更新。
@@ -170,7 +170,7 @@ Expr : NUMBER PERCENT NUMBER
 - **parsegen 接口变更**：采用 `const TokenTable&` 重载并保留三参数入口；与 B 的 #13/#14 合并窗口错开，避免接口冲突。
 - **生成器不能依赖自身未生成的新枚举**：`mc-gen` 内始终用动态 `TokenTable` 完成名称→编号转换，生成的 `TokenKind` 仅供被编译的扫描器/解析器使用。
 - **失败写出**：与 #41 协调，先用临时目录/内存生成再替换；覆盖 `lexer.gen.cpp`、`parser.gen.cpp`、`token_kinds.gen.h`、`token_table.gen.cpp` 全套生成物的原子替换与回滚，退出码按 0/1/3 统一，避免语法表失败时旧词法文件已被覆盖。
-- **增强不阻塞核心**：本设计文档不进入 `src/`、`gen/` 或 `specs/`；核心验收前不实现代码，若时间不足则仅保留本设计供后续评估。
+- **增强不阻塞核心**：本设计文档不进入 `src/`、`gen/` 或 `specs/`；实现分支基于已完成的解析器/Token 映射，待上游 PR 合并后同步 develop 复验，不改变主干冻结内容。
 
 ## 9. 评审确认结论（原开放问题已答复）
 
@@ -185,4 +185,4 @@ Expr : NUMBER PERCENT NUMBER
 7. `token_kinds.gen.h`、`token_table.gen.cpp` 等新增生成物与 `lexer.gen.cpp`、`parser.gen.cpp` 一并纳入原子替换与回滚测试，失败时旧产物整套逐字节不变。
 8. 解析/下游 AST 语义以 `TokenKind` 为准：AST 运算符节点取规范显示文本（`to_string(kind)`），不直接使用 `token.lexeme`；`Ident`/`IntLit`/声明名仍保留源码词素。该口径与 PR #43 评审中 D 指出的规则变化场景一致。
 
-本文件作为 #23 设计依据；实现仍按约定在 #20 核心验收后按余量评估，不阻塞当前交付。
+本文件作为 #23 设计依据；实现按上述口径落地，实际接口、生成命令与验证结果见 [custom-tokens.md](custom-tokens.md)。

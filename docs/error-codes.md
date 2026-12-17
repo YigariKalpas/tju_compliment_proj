@@ -54,9 +54,9 @@
 
 | 码 | 触发条件 | 期望行为 |
 |---|---|---|
-| `E9001` | 生成器读写失败、规则或文法语法错误、声明/引用无效、未映射的词法规则名、未解决的分析表冲突 | 位置和原因写入 Diagnostic。冲突列出状态、终结符、候选动作和归约产生式位置。生成失败时 CLI 非 0 退出 |
+| `E9001` | 生成器读写失败、规则或文法语法错误、声明/引用无效、未映射的词法规则名、未解决的分析表冲突 | 位置和原因写入 Diagnostic。冲突列出状态、终结符、候选动作和归约产生式位置。自定义 token/关键字声明非法、重复、冲突、使用保留名或放错内建位置，`%skip` 引用不存在的规则，`.y %token` 引用本次 `.lex` 未声明的名称，均带 1 基行列报 `E9001`。生成失败时 CLI 退出码为 1；未预期异常为 3 |
 
-文法读取的位置约定及输入范围见 [grammar-reader.md](grammar-reader.md)。文件 I/O 错误行列为 0（不适用）；文本错误行列为 1 基。生成器 `.y` 错误用例在 `tests/unit/test_grammar.cpp` 断言错误码、行列与原因，不作为源程序 `.mc` 用例放入 `tests/errors/`。
+文法读取的位置约定及输入范围见 [grammar-reader.md](grammar-reader.md)。文件 I/O 错误行列为 0（不适用）；文本错误行列为 1 基。生成器 `.y` 错误用例在 `tests/unit/test_grammar.cpp` 断言错误码、行列与原因，不作为源程序 `.mc` 用例放入 `tests/errors/`。自定义 token/关键字的声明格式、生成物、失败写出与退出码见 [custom-tokens.md](custom-tokens.md)；`mc-gen` 失败时旧四份生成物（`lexer.gen.cpp`、`parser.gen.cpp`、`token_kinds.gen.h`、`token_table.gen.cpp`）保持逐字节不变。
 
 ### TAC 解释执行
 
