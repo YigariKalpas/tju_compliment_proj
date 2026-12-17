@@ -42,10 +42,155 @@ void expectFailure(const mc::Quad& bad, const std::string& reason, const std::st
 const std::string kMin = std::to_string(std::numeric_limits<int>::min());
 const std::string kMax = std::to_string(std::numeric_limits<int>::max());
 
+// 即使条件不成立或指令不可达，非法标号也必须在第一次读写前报告。
+void expectInvalidControl(const mc::Quad& bad, const std::string& reason) {
+    mc::TacProgram program{{{"read", "", "", "x"},
+                            {"write", "x", "", ""},
+                            {"goto", "end", "", ""},
+                            {"label", "start", "", ""},
+                            bad,
+                            {"label", "end", "", ""}}};
+    std::istringstream in("42");
+    std::ostringstream out;
+    CaptureErrors capture;
+    CHECK_EQ(mc::interpret(program, in, out), 1);
+    CHECK_EQ(in.peek(), '4');
+    CHECK_EQ(out.str(), "");
+    CHECK(capture.errors.str().find("TAC #5, " + bad.op) != std::string::npos);
+    CHECK(capture.errors.str().find(reason) != std::string::npos);
+}
+
 }  // namespace
 
 TEST(interp_empty_program) {
     expectSuccess({}, "", "");
+}
+
+TEST(interp_handwritten_loop_and_conditional_exit) {
+    mc::TacProgram program{{{"read", "", "", "n"},
+                            {"=", "0", "", "sum"},
+                            {"label", "loop", "", ""},
+                            {">", "n", "0", "t1"},
+                            {"ifFalse", "t1", "", "done"},
+                            {"+", "sum", "n", "sum"},
+                            {"-", "n", "1", "n"},
+                            {"goto", "loop", "", ""},
+                            {"label", "done", "", ""},
+                            {"write", "sum", "", ""}}};
+    expectSuccess(program, "4", "10\n");
+    expectSuccess(program, "0", "0\n");
+}
+
+TEST(interp_branches_use_nonzero_truth_and_skip_unreached_operands) {
+    mc::TacProgram program{{{"read", "", "", "x"},
+                            {"if", "x", "", "truthy"},
+                            {"write", "0", "", ""},
+                            {"goto", "end", "", ""},
+                            {"label", "truthy", "", ""},
+                            {"ifFalse", "x", "", "end"},
+                            {"write", "1", "", ""},
+                            {"goto", "end", "", ""},
+                            {"write", "uninitialized", "", ""},
+                            {"label", "", "", "end"}}};
+    expectSuccess(program, "-2", "1\n");
+    expectSuccess(program, "0", "0\n");
+}
+
+TEST(interp_comparisons_produce_zero_or_one) {
+    mc::TacProgram program{{{"read", "", "", "x"}, {"read", "", "", "y"}}};
+    for (const char* op : {"<", "<=", ">", ">=", "==", "!="}) {
+        program.quads.push_back({op, "x", "y", "t1"});
+        program.quads.push_back({"write", "t1", "", ""});
+    }
+    expectSuccess(program, kMin + " " + kMax, "1\n1\n0\n0\n0\n1\n");
+    expectSuccess(program, "2 2", "0\n1\n0\n1\n1\n0\n");
+    expectSuccess(program, "3 -1", "0\n0\n1\n1\n0\n1\n");
+}
+
+TEST(interp_prevalidates_labels_and_targets_before_io) {
+    expectInvalidControl({"label", "start", "", ""}, "重复");
+    expectInvalidControl({"label", "", "", ""}, "标号");
+    expectInvalidControl({"label", "1bad", "", ""}, "标号");
+    expectInvalidControl({"label", "L1", "", "L2"}, "多余");
+    expectInvalidControl({"goto", "missing", "", ""}, "missing");
+    expectInvalidControl({"goto", "", "", ""}, "目标");
+    expectInvalidControl({"goto", "end", "", "start"}, "多余");
+    expectInvalidControl({"if", "0", "", "missing"}, "missing");
+    expectInvalidControl({"ifFalse", "1", "", ""}, "目标");
+    expectInvalidControl({"if", "", "", "end"}, "条件");
+    expectInvalidControl({"ifFalse", "1", "extra", "end"}, "多余");
+}
+
+TEST(interp_reports_original_instruction_after_jump) {
+    mc::TacProgram program{{{"goto", "L1", "", ""},
+                            {"read", "", "", "x"},
+                            {"label", "L1", "", ""},
+                            {"if", "x", "", "end"},
+                            {"label", "end", "", ""}}};
+    std::istringstream in("5");
+    std::ostringstream out;
+    CaptureErrors capture;
+    CHECK_EQ(mc::interpret(program, in, out), 1);
+    CHECK(capture.errors.str().find("TAC #4, if") != std::string::npos);
+    CHECK(capture.errors.str().find("未初始化") != std::string::npos);
+}
+
+TEST(interp_lower_short_circuit_in_conditions_and_values) {
+    // #16 的条件样例加一个值上下文的 ||。两处 10 / x 都必须在 x 为 0 时跳过。
+    // int x; read(x);
+    // if (x != 0 && 10 / x > 1) write(1); else write(0);
+    // write(x == 0 || 10 / x > 1);
+    using K = mc::NodeKind;
+    mc::AstArena arena;
+    auto* root = arena.make(K::Program, 1, 1);
+    auto* decl = arena.make(K::VarDecl, 1, 1, "x");
+    decl->kids = {nullptr};
+    auto* read = arena.make(K::Read, 1, 8);
+    read->kids = {arena.make(K::Ident, 1, 13, "x")};
+
+    auto logical = [&](int line, int col, const char* relation, const char* op) {
+        auto* guard = arena.make(K::Binary, line, col + 2, relation);
+        guard->kids = {arena.make(K::Ident, line, col, "x"), arena.make(K::IntLit, line, col + 5, "0")};
+        auto* div = arena.make(K::Binary, line, col + 13, "/");
+        div->kids = {arena.make(K::IntLit, line, col + 10, "10"), arena.make(K::Ident, line, col + 15, "x")};
+        auto* test = arena.make(K::Binary, line, col + 17, ">");
+        test->kids = {div, arena.make(K::IntLit, line, col + 19, "1")};
+        auto* expr = arena.make(K::Binary, line, col + 7, op);
+        expr->kids = {guard, test};
+        return expr;
+    };
+
+    auto* branch = arena.make(K::If, 2, 1);
+    auto* yes = arena.make(K::Write, 2, 27);
+    yes->kids = {arena.make(K::IntLit, 2, 33, "1")};
+    auto* no = arena.make(K::Write, 2, 42);
+    no->kids = {arena.make(K::IntLit, 2, 48, "0")};
+    branch->kids = {logical(2, 5, "!=", "&&"), yes, no};
+    auto* write = arena.make(K::Write, 3, 1);
+    write->kids = {logical(3, 7, "==", "||")};
+    root->kids = {decl, read, branch, write};
+
+    mc::DiagnosticSink diags;
+    mc::check(*root, diags);
+    CHECK(!diags.hasErrors());
+    const auto program = mc::lower(*root, diags);
+    CHECK(!diags.hasErrors());
+    expectSuccess(program, "0", "0\n1\n");
+    expectSuccess(program, "2", "1\n1\n");
+    expectSuccess(program, "10", "0\n0\n");
+
+    // 反向验证：令 x == 0 成为 && 的左侧真值，必须实际执行除法并在此处停止。
+    branch->kids[0] = logical(2, 5, "==", "&&");
+    diags.clear();
+    mc::check(*root, diags);
+    const auto unsafe = mc::lower(*root, diags);
+    CHECK(!diags.hasErrors());
+    std::istringstream in("0");
+    std::ostringstream out;
+    CaptureErrors capture;
+    CHECK_EQ(mc::interpret(unsafe, in, out), 1);
+    CHECK_EQ(out.str(), "");
+    CHECK(capture.errors.str().find(", /): 除零") != std::string::npos);
 }
 
 TEST(interp_handwritten_read_mul_add_write) {
