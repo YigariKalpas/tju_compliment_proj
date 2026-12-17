@@ -66,7 +66,7 @@ add_library(mc_lexgen STATIC
     src/lexgen/automata_export.cpp
     src/lexgen/codegen.cpp
 )
-target_link_libraries(mc_lexgen PUBLIC mc_common PRIVATE mc_viz)
+target_link_libraries(mc_lexgen PUBLIC mc_common PRIVATE mc_viz mc_front)
 mc_set_warnings(mc_lexgen)
 
 # ── 语法生成器（B 线）────────────────────────────────────────────────────────
@@ -119,6 +119,7 @@ add_executable(mc_tests
     tests/unit/test_parsegen.cpp
     tests/unit/test_diagnostic.cpp
     tests/unit/test_token.cpp
+    tests/unit/test_token_mapping.cpp
     tests/unit/test_ast.cpp
     tests/unit/test_ast_arena.cpp
     tests/unit/test_sema.cpp
@@ -130,7 +131,7 @@ add_executable(mc_tests
     tests/unit/test_lexgen_automata.cpp
     tests/unit/test_golden_tokens.cpp
     tests/unit/test_dot.cpp
-    tests/unit/test_skeleton.cpp
+    tests/unit/test_parser.cpp
 )
 target_include_directories(mc_tests PRIVATE tests)
 target_compile_definitions(mc_tests PRIVATE MC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
@@ -144,3 +145,27 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME lr_stages COMMAND "${Python3_EXECUTABLE}" -X utf8
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/lr/check.py" $<TARGET_FILE:lr-debug>)
 endif()
+
+# Compile separate runners with rule-generated lexer tables. The public parser/IR
+# still come from mc_front/mc_ir; only lexer_tables() is supplied by each fixture.
+function(mc_parser_rule_test suffix rules)
+    set(output_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/parser-rule-${suffix}")
+    set(lexer "${output_dir}/lexer.gen.cpp")
+    add_custom_command(
+        OUTPUT "${lexer}"
+        BYPRODUCTS "${output_dir}/parser.gen.cpp"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${output_dir}"
+        COMMAND $<TARGET_FILE:mc-gen> "${CMAKE_CURRENT_SOURCE_DIR}/${rules}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/specs/mini-c.y" --out "${output_dir}"
+        DEPENDS mc-gen "${CMAKE_CURRENT_SOURCE_DIR}/${rules}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/specs/mini-c.y"
+        VERBATIM
+    )
+    add_executable(parser-rule-${suffix} tests/integration/parser_rule_changes.cpp "${lexer}")
+    target_link_libraries(parser-rule-${suffix} PRIVATE mc_ir)
+    mc_set_warnings(parser-rule-${suffix})
+    add_test(NAME parser_rule_${suffix} COMMAND parser-rule-${suffix} "${suffix}")
+endfunction()
+
+mc_parser_rule_test(eq experiments/lexgen/cases/05-order-eq-first/rules.lex)
+mc_parser_rule_test(swap tests/fixtures/parser/swapped-operators.lex)

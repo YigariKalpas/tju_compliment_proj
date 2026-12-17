@@ -15,7 +15,7 @@ struct ParseResult {
     bool ok = false;
 };
 
-// 实现由 gen/parser.gen.cpp 与 front/parser.cpp 共同提供（B 线）；骨架阶段抛 TODO。
+// 读取生成的 LALR 表并构造 AST。首个词法/语法错误后返回 {nullptr, false}。
 ParseResult parse(std::string_view source, DiagnosticSink& diags, AstArena& arena);
 
 }  // namespace mc

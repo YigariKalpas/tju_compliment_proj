@@ -8,49 +8,16 @@
 #include "front/token.h"
 
 namespace mc::lexgen {
-namespace {
-
-struct KindEntry {
-    const char* name;
-    int kind;
-};
-
-int lookup(const KindEntry* table, std::size_t count, std::string_view name, bool* known) {
-    for (std::size_t i = 0; i < count; ++i) {
-        if (name == table[i].name) {
-            *known = true;
-            return table[i].kind;
-        }
-    }
-    *known = false;
-    return -1;
-}
-
-}  // namespace
-
 int token_kind_of(std::string_view name, bool* known) {
-    static const KindEntry kTable[] = {
-        {"IDENT", static_cast<int>(TokenKind::Ident)},   {"NUMBER", static_cast<int>(TokenKind::Number)},
-        {"ASSIGN", static_cast<int>(TokenKind::Assign)}, {"EQ", static_cast<int>(TokenKind::Eq)},
-        {"NE", static_cast<int>(TokenKind::Ne)},         {"LT", static_cast<int>(TokenKind::Lt)},
-        {"LE", static_cast<int>(TokenKind::Le)},         {"GT", static_cast<int>(TokenKind::Gt)},
-        {"GE", static_cast<int>(TokenKind::Ge)},         {"PLUS", static_cast<int>(TokenKind::Plus)},
-        {"MINUS", static_cast<int>(TokenKind::Minus)},   {"STAR", static_cast<int>(TokenKind::Star)},
-        {"SLASH", static_cast<int>(TokenKind::Slash)},   {"LAND", static_cast<int>(TokenKind::Land)},
-        {"LOR", static_cast<int>(TokenKind::Lor)},       {"LPAREN", static_cast<int>(TokenKind::Lparen)},
-        {"RPAREN", static_cast<int>(TokenKind::Rparen)}, {"LBRACE", static_cast<int>(TokenKind::Lbrace)},
-        {"RBRACE", static_cast<int>(TokenKind::Rbrace)}, {"SEMI", static_cast<int>(TokenKind::Semi)},
-    };
-    return lookup(kTable, sizeof(kTable) / sizeof(kTable[0]), name, known);
+    const auto kind = token_kind_by_name(name);
+    *known = kind && *kind >= TokenKind::Ident && *kind <= TokenKind::Semi;
+    return *known ? static_cast<int>(*kind) : -1;
 }
 
 int keyword_kind_of(std::string_view text, bool* known) {
-    static const KindEntry kTable[] = {
-        {"int", static_cast<int>(TokenKind::KwInt)},   {"if", static_cast<int>(TokenKind::KwIf)},
-        {"else", static_cast<int>(TokenKind::KwElse)}, {"while", static_cast<int>(TokenKind::KwWhile)},
-        {"read", static_cast<int>(TokenKind::KwRead)}, {"write", static_cast<int>(TokenKind::KwWrite)},
-    };
-    return lookup(kTable, sizeof(kTable) / sizeof(kTable[0]), text, known);
+    const auto kind = keyword_kind(text);
+    *known = kind.has_value();
+    return *known ? static_cast<int>(*kind) : -1;
 }
 
 bool emit_scanner(const LexSpec& spec, const Dfa& dfa, std::string& code, DiagnosticSink& diags) {
