@@ -186,7 +186,11 @@ if (c) s;    -> If(kids=[c, s, nullptr])
 
 这是 B 线解析器与 C 线语义/TAC 遍历的公共契约；接口核对 Issue 为 [#4](https://github.com/YigariKalpas/tju_compliment_proj/issues/4)。
 
-### 6.2 TAC 解释执行
+### 6.2 解析器与 Token 映射
+
+`mc::parse(source, diags, arena)` 已接入生成的 LALR 表并构造 AST，成功后用 `mc::dump(*result.root)` 输出文本。动作、诊断及测试见[解析器说明](docs/parser.md)。文法列名通过 `grammar_name` 查询，显示使用 `to_string`，接口与完整映射见[Token 名称说明](docs/parser-token-mapping.md)。CLI 与图形显示由 #18 接入。
+
+### 6.3 TAC 解释执行
 
 `mc::interpret(program, in, out)` 执行手写或由 `mc::lower` 生成的四元式，支持赋值、四则运算、`neg`、比较、读写和控制流。每次调用独立保存变量、临时量和标号。解释器在首次读写前检查所有标号与跳转目标，按零为假、非零为真的约定执行分支、循环和短路跳转。成功返回 0，失败向标准错误流写入指令位置与原因并返回 1。样例和验证命令见[解释器说明](docs/tac-interpreter.md)。命令行接入由 #18 跟进。
 
