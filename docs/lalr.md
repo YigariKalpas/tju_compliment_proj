@@ -95,3 +95,5 @@ ctest --test-dir build/lr-verify -C Release --output-on-failure
 [parser.gen.cpp](../gen/parser.gen.cpp) 提供 `mc::front::parser_tables()`。从 `rows[0]` 开始，用文法中的终结符名查 `action`，用归约产生式左部查 `goTo`，用 `rules[id].rhs.size()` 确定弹栈数。请用 `find` 判断是否缺列。扫描器的数字枚举与文法编号无对应关系，文件结束查 $。
 
 [单元测试](../tests/unit/test_parsegen.cpp) 通过真实扫描器和只维护状态栈的测试驱动验证 demo.mc。#14 将在归约时构造 AST 并处理源码语法诊断。
+
+完整的模块关系、手算过程、AST 契约和答辩阅读顺序见 [B 模块讲解与答辩指南](B模块讲解与答辩指南.md)。[可选教学工具](../tools/learning/README.md)提供 FIRST 逐轮变化、独立项集构造与文法变化实验。

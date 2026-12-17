@@ -8,6 +8,7 @@
 - [八天开发计划](docs/八天开发计划.md)与[协作流程](docs/协作与开发流程.md)
 - [仓库工作规则](AGENTS.md)与[组内通知](docs/团队启动通知.md)
 - [交付里程碑](https://github.com/YigariKalpas/tju_compliment_proj/milestone/1)
+- [B 模块讲解与答辩指南](docs/B模块讲解与答辩指南.md)与[可选教学实验](tools/learning/README.md)
 
 组员和开发工具从上述入口读取当前范围、负责人、DDL、阻塞关系与文档同步要求。核心目标包括本地源码输入、token、AST 图、TAC、执行结果和生成器详情展示，实际完成状态见 #11。
 
