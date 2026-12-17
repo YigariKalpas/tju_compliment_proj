@@ -1,10 +1,14 @@
-// mc —— mini-C 编译器生成器驱动（骨架阶段：只提供 --version / --selftest / --help）。
-// 后续按设计接入：--dump-tokens / --dump-ast / --dump-nfa / --dump-dfa / --dump-min /
-// --dump-lr0 / --dump-table / --dump-tac。
 #include <cstdio>
-#include <cstring>
+#include <filesystem>
 #include <string>
+#include <vector>
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
+#include "cli/pipeline.h"
 #include "common/bitset.h"
 #include "common/diagnostic.h"
 
@@ -19,7 +23,13 @@ void printUsage() {
                 "  %s --version     打印版本与环境信息\n"
                 "  %s --selftest    运行内置自检（不读文件、不联网）\n"
                 "  %s --help        本帮助\n\n"
-                "骨架阶段尚未接入编译流水线；规则文件与文法见 specs/。\n",
+                "  mc <源文件> [--run] [--input 文件] [--out 目录]\n"
+                "  --dump-tokens / --dump-ast / --dump-tac    导出 token、AST 文本、四元式\n"
+                "  --ast-dot / --ast-svg                     导出 ast.dot，后者再用 dot 生成 ast.svg\n"
+                "  --dump-nfa / --dump-dfa / --dump-min      导出自动机 DOT，可单独使用\n"
+                "  --lex 文件                                仅指定自动机规则，默认 specs/mini-c.lex\n\n"
+                "只给源文件时默认执行，read 使用标准输入或 --input。指定导出项后需加 --run 才执行。\n"
+                "文本默认打印，指定 --out 或同时执行时写入目录。图文件默认写入 out/。\n",
                 kName, kVersion, kName, kName, kName);
 }
 
@@ -55,12 +65,20 @@ int runSelfTest() {
 
 }  // namespace
 
+#ifdef _WIN32
+int wmain(int argc, wchar_t** argv) {
+    _setmode(_fileno(stdout), _O_BINARY);
+#else
 int main(int argc, char** argv) {
+#endif
     if (argc < 2) {
         printUsage();
         return 2;
     }
-    const std::string arg = argv[1];
+    std::vector<std::string> args;
+    for (int i = 1; i < argc; ++i)
+        args.push_back(std::filesystem::path(argv[i]).u8string());
+    const auto& arg = args.front();
     if (arg == "--version" || arg == "-v") {
         std::printf("%s %s\n", kName, kVersion);
         std::printf("C++ 标准: %ld\n", static_cast<long>(__cplusplus));
@@ -72,7 +90,5 @@ int main(int argc, char** argv) {
         printUsage();
         return 0;
     }
-    std::printf("未知参数: %s\n\n", arg.c_str());
-    printUsage();
-    return 2;
+    return mc::cli::run(args);
 }
