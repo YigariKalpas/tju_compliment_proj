@@ -5,6 +5,9 @@
 /gen/*.gen.cpp text eol=lf
 /gen/*.gen.h text eol=lf
 
+# 解释器标准输出逐字节比对。
+tests/e2e/*.out text eol=lf
+
 # Windows 脚本按 CRLF 检出（PowerShell 5.1 对 BOM + CRLF 最稳）
 *.ps1 text eol=crlf
 *.bat text eol=crlf
