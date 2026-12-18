@@ -37,6 +37,7 @@ endfunction()
 
 # ── 基础设施 ────────────────────────────────────────────────────────────────
 add_library(mc_common STATIC
+    src/common/artifact_writer.cpp
     src/common/bitset.cpp
     src/common/diagnostic.cpp
 )
@@ -54,8 +55,10 @@ add_library(mc_front STATIC
     src/front/sema.cpp
     gen/lexer.gen.cpp
     gen/parser.gen.cpp
+    gen/token_table.gen.cpp
 )
 target_link_libraries(mc_front PUBLIC mc_common)
+target_include_directories(mc_front PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 mc_set_warnings(mc_front)
 
 # ── 词法生成器（A 线）────────────────────────────────────────────────────────
@@ -65,6 +68,7 @@ add_library(mc_lexgen STATIC
     src/lexgen/automata.cpp
     src/lexgen/automata_export.cpp
     src/lexgen/codegen.cpp
+    src/lexgen/token_table.cpp
 )
 target_link_libraries(mc_lexgen PUBLIC mc_common PRIVATE mc_viz)
 mc_set_warnings(mc_lexgen)
@@ -94,20 +98,25 @@ target_link_libraries(mc_ir PUBLIC mc_front)
 mc_set_warnings(mc_ir)
 
 # ── 图导出（D 线）───────────────────────────────────────────────────────────
-add_library(mc_viz STATIC src/viz/dot.cpp)
-target_link_libraries(mc_viz PUBLIC mc_common)
+add_library(mc_viz STATIC src/viz/dot.cpp src/viz/ast_dot.cpp)
+target_link_libraries(mc_viz PUBLIC mc_common PRIVATE mc_front)
 mc_set_warnings(mc_viz)
 
 # ── 可执行入口 ──────────────────────────────────────────────────────────────
-# mc：编译/解释驱动（骨架阶段只有 --version / --selftest / --help）
-add_executable(mc src/cli/main.cpp)
+# mc：源码编译、解释执行和图导出
+add_executable(mc src/cli/main.cpp src/cli/pipeline.cpp src/cli/graphviz.cpp)
 target_link_libraries(mc PRIVATE mc_common mc_front mc_lexgen mc_parsegen mc_ir mc_viz)
 mc_set_warnings(mc)
 
 # mc-gen：由 specs/ 生成分析器源码，产物落 gen/（README §3.2）
 add_executable(mc-gen src/cli/mc_gen_main.cpp)
-target_link_libraries(mc-gen PRIVATE mc_common mc_front mc_lexgen mc_parsegen)
+target_link_libraries(mc-gen PRIVATE mc_common mc_lexgen mc_parsegen)
 mc_set_warnings(mc-gen)
+if(MINGW)
+    foreach(tool mc mc-gen lr-debug)
+        target_link_options(${tool} PRIVATE -municode)
+    endforeach()
+endif()
 
 # ── 测试（自带轻量断言，不依赖外网；GoogleTest 可在内网可用时替换）──────────────
 enable_testing()
@@ -119,6 +128,9 @@ add_executable(mc_tests
     tests/unit/test_parsegen.cpp
     tests/unit/test_diagnostic.cpp
     tests/unit/test_token.cpp
+    tests/unit/test_token_mapping.cpp
+    tests/unit/test_token_table.cpp
+    tests/unit/test_artifact_writer.cpp
     tests/unit/test_ast.cpp
     tests/unit/test_ast_arena.cpp
     tests/unit/test_sema.cpp
@@ -130,7 +142,7 @@ add_executable(mc_tests
     tests/unit/test_lexgen_automata.cpp
     tests/unit/test_golden_tokens.cpp
     tests/unit/test_dot.cpp
-    tests/unit/test_skeleton.cpp
+    tests/unit/test_parser.cpp
 )
 target_include_directories(mc_tests PRIVATE tests)
 target_compile_definitions(mc_tests PRIVATE MC_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
@@ -141,8 +153,78 @@ add_test(NAME unit COMMAND mc_tests)
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+    foreach(suite smoke pipeline errors svg)
+        add_test(NAME cli_${suite} COMMAND "${Python3_EXECUTABLE}" -X utf8
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/cli.py" $<TARGET_FILE:mc> ${suite}
+            $<TARGET_FILE:mc-gen> $<TARGET_FILE:lr-debug>)
+        set_tests_properties(cli_${suite} PROPERTIES TIMEOUT 60)
+    endforeach()
+    set_tests_properties(cli_svg PROPERTIES SKIP_RETURN_CODE 77)
+
     add_test(NAME lr_stages COMMAND "${Python3_EXECUTABLE}" -X utf8
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/lr/check.py" $<TARGET_FILE:lr-debug>)
+endif()
+
+# Compile separate runners with rule-generated lexer tables. The public parser/IR
+# still come from mc_front/mc_ir; only lexer_tables() is supplied by each fixture.
+function(mc_parser_rule_test suffix rules)
+    set(output_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/parser-rule-${suffix}")
+    set(lexer "${output_dir}/lexer.gen.cpp")
+    set(parser "${output_dir}/parser.gen.cpp")
+    set(token_kinds "${output_dir}/token_kinds.gen.h")
+    set(token_table "${output_dir}/token_table.gen.cpp")
+    add_custom_command(
+        OUTPUT "${lexer}" "${parser}" "${token_kinds}" "${token_table}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${output_dir}"
+        COMMAND $<TARGET_FILE:mc-gen> "${CMAKE_CURRENT_SOURCE_DIR}/${rules}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/specs/mini-c.y" --out "${output_dir}"
+        DEPENDS mc-gen "${CMAKE_CURRENT_SOURCE_DIR}/${rules}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/specs/mini-c.y"
+        VERBATIM
+    )
+    add_executable(parser-rule-${suffix} tests/integration/parser_rule_changes.cpp "${lexer}")
+    target_link_libraries(parser-rule-${suffix} PRIVATE mc_ir)
+    mc_set_warnings(parser-rule-${suffix})
+    add_test(NAME parser_rule_${suffix} COMMAND parser-rule-${suffix} "${suffix}")
+endfunction()
+
+mc_parser_rule_test(eq experiments/lexgen/cases/05-order-eq-first/rules.lex)
+mc_parser_rule_test(swap tests/fixtures/parser/swapped-operators.lex)
+
+# #23 自定义 token/关键字：用独立生成的 token 表、扫描器表和 LALR 表编译验证程序。
+set(custom_token_root "${CMAKE_CURRENT_BINARY_DIR}/generated/custom-tokens")
+set(custom_token_gen "${custom_token_root}/gen")
+set(custom_token_lexer "${custom_token_gen}/lexer.gen.cpp")
+set(custom_token_parser "${custom_token_gen}/parser.gen.cpp")
+set(custom_token_kinds "${custom_token_gen}/token_kinds.gen.h")
+set(custom_token_table "${custom_token_gen}/token_table.gen.cpp")
+add_custom_command(
+    OUTPUT "${custom_token_lexer}" "${custom_token_parser}" "${custom_token_kinds}" "${custom_token_table}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${custom_token_gen}"
+    COMMAND $<TARGET_FILE:mc-gen> "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/custom-tokens/rules.lex"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/custom-tokens/grammar.y" --out "${custom_token_gen}"
+    DEPENDS mc-gen
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/custom-tokens/rules.lex"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/custom-tokens/grammar.y"
+    VERBATIM
+)
+add_executable(custom-tokens
+    tests/integration/custom_tokens.cpp
+    "${custom_token_lexer}"
+    "${custom_token_parser}"
+    "${custom_token_table}"
+    src/front/token.cpp
+    src/front/scanner.cpp
+)
+target_include_directories(custom-tokens BEFORE PRIVATE "${custom_token_root}")
+target_link_libraries(custom-tokens PRIVATE mc_common)
+mc_set_warnings(custom-tokens)
+add_test(NAME custom_tokens COMMAND custom-tokens)
+
+if(Python3_Interpreter_FOUND)
+    add_test(NAME mc_gen_e2e COMMAND "${Python3_EXECUTABLE}" -X utf8
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/mc_gen.py" $<TARGET_FILE:mc-gen>
+        "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
 
 # 可选教学对照工具，使用独立实现解释 FIRST / LR / LALR。

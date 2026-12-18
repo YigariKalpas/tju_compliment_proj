@@ -28,7 +28,7 @@ if (!mc::lexgen::write_automata_graphs("specs/mini-c.lex", "out", diags, &graphs
 
 - `build_automata_graphs(specPath, diags)`：只构造并返回 `AutomataGraphs`，不写文件；规则错误写 `E9001` 并返回 `std::nullopt`。
 - `write_automata_graphs(specPath, outDir, diags, graphs = nullptr)`：在已存在的 `outDir` 写出 `nfa.dot`、`dfa.dot`、`min.dot`（UTF-8 路径按 `u8path` 处理）；写出失败写 `E9001` 并返回 `false`。
-- `mc` 的 `--dump-nfa/--dump-dfa/--dump-min` 命令行参数由 **#18（D 的 CLI）** 接入；#18 可直接调用上述接口，#19 页面使用其输出或 API 返回的 DOT/状态数。
+- `mc` 的 `--dump-nfa/--dump-dfa/--dump-min` 命令行参数已接入上述构图接口，按需写出 DOT 并向 stderr 输出状态数。示例见 [CLI 说明](cli.md)。
 
 ## 2. DOT 编码约定
 

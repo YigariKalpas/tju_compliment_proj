@@ -11,6 +11,7 @@
 
 #include "common/bitset.h"
 #include "common/diagnostic.h"
+#include "common/token_table.h"
 
 namespace mc::lexgen {
 
@@ -18,21 +19,33 @@ namespace mc::lexgen {
 constexpr int kNoAccept = -1;
 constexpr int kSkipState = -2;
 
+struct SourceLocation {
+    int line = 0;
+    int column = 0;
+};
+
 struct LexRule {
-    std::string token;    // 规则名（与 TokenKind 的映射见 token_kind_of）
+    std::string token;    // 规则名（运行时编号由共享 TokenTable 给出）
     std::string pattern;  // 正规式原文
     int line = 0;         // 规则在 .lex 中的行号
+    int column = 1;       // 规则 TOKEN 在 .lex 中的 1 基列号
 };
 
 struct LexSpec {
     std::vector<std::string> keywords;
-    std::vector<std::string> skips;  // %skip 声明的 token 名
+    std::vector<SourceLocation> keywordLocations;  // 与 keywords 一一对应
+    std::vector<std::string> skips;                // %skip 声明的 token 名
+    std::vector<SourceLocation> skipLocations;     // 与 skips 一一对应
     std::vector<LexRule> rules;
 };
 
-// 解析 specs/mini-c.lex：`#` 整行注释、`%keyword`、`%skip`、`TOKEN  <正规式>`。
+// 解析 .lex：`#` 整行注释、`%keyword`、`%skip`、`TOKEN  <正规式>`，并保留声明列号。
 // 语法错误写 diags（E9001）并返回 false。
 bool parse_spec(std::string_view text, LexSpec& spec, DiagnosticSink& diags);
+
+// 校验声明并按源文件行列顺序建立共享 TokenTable（A1）。重复、冲突、保留名、
+// 非法名称和未知 %skip 均写带位置的 E9001 并返回 false。
+bool build_token_table(const LexSpec& spec, TokenTable& out, DiagnosticSink& diags);
 
 // ── 正则 AST ────────────────────────────────────────────────────────────────
 enum class ReKind { Empty, CharSet, Concat, Alt, Star, Plus, Opt };
@@ -84,6 +97,7 @@ Dfa minimize(const Dfa& dfa);
 // generate() 与自动机图导出都走这一条路径，保证图与生成表来自同一份真实结构。
 struct CompiledLex {
     LexSpec spec;
+    TokenTable tokens;  // 由 .lex 声明校验/编号得到的共享表
     Nfa nfa;
     Dfa dfa;
     Dfa minDfa;
@@ -91,10 +105,16 @@ struct CompiledLex {
 bool compile_spec(const std::string& spec_path, DiagnosticSink& diags, CompiledLex& out);
 
 // ── 代码与映射 ──────────────────────────────────────────────────────────────
+// 内建名称的固定映射，供 #42 的既有测试与独立工具使用；生成器写表必须走 TokenTable。
 int token_kind_of(std::string_view name, bool* known);
 int keyword_kind_of(std::string_view text, bool* known);
 
 // 生成 gen/lexer.gen.cpp 的文本（确定性输出，便于漂移检查）。
-bool emit_scanner(const LexSpec& spec, const Dfa& dfa, std::string& code, DiagnosticSink& diags);
+bool emit_scanner(const LexSpec& spec, const TokenTable& tokens, const Dfa& dfa, std::string& code,
+                  DiagnosticSink& diags);
+
+// 生成 gen/token_kinds.gen.h 与 gen/token_table.gen.cpp 的文本。
+std::string emit_token_kinds(const TokenTable& tokens);
+std::string emit_token_table(const TokenTable& tokens);
 
 }  // namespace mc::lexgen

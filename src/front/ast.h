@@ -1,5 +1,5 @@
 // AST 契约（README §6）：不含文法变换痕迹（项集/合并产生的辅助结构不得进树）；
-// 每个节点必须有 1 基位置，否则不许进树。kids 的所有权归 AstArena（TODO B 实现）。
+// 每个节点必须有 1 基位置，否则不许进树。kids 的所有权归 AstArena。
 #pragma once
 
 #include <string>
@@ -21,7 +21,7 @@ enum class NodeKind {
     Binary,   // name = "+" "-" "*" "/" "<" ">" "<=" ">=" "==" "!=" "&&" "||"
     Unary,    // name = "-"（一元负号，[扩展]）；kids[0] = 操作数
     Ident,    // name = 标识符
-    IntLit,   // name = 十进制原文；ival 落在 name 里由 IR 阶段再解析（TODO B）
+    IntLit,   // name = 十进制原文；由语义/IR 阶段解析，不丢失原文
 };
 
 struct AstNode {

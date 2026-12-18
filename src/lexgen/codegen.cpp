@@ -1,90 +1,62 @@
 #include "lexgen/lexgen_internal.h"
 
-#include <algorithm>
+#include <array>
 #include <set>
 #include <sstream>
 #include <string>
 
-#include "front/token.h"
-
 namespace mc::lexgen {
-namespace {
-
-struct KindEntry {
-    const char* name;
-    int kind;
-};
-
-int lookup(const KindEntry* table, std::size_t count, std::string_view name, bool* known) {
-    for (std::size_t i = 0; i < count; ++i) {
-        if (name == table[i].name) {
-            *known = true;
-            return table[i].kind;
-        }
-    }
-    *known = false;
-    return -1;
-}
-
-}  // namespace
-
 int token_kind_of(std::string_view name, bool* known) {
-    static const KindEntry kTable[] = {
-        {"IDENT", static_cast<int>(TokenKind::Ident)},   {"NUMBER", static_cast<int>(TokenKind::Number)},
-        {"ASSIGN", static_cast<int>(TokenKind::Assign)}, {"EQ", static_cast<int>(TokenKind::Eq)},
-        {"NE", static_cast<int>(TokenKind::Ne)},         {"LT", static_cast<int>(TokenKind::Lt)},
-        {"LE", static_cast<int>(TokenKind::Le)},         {"GT", static_cast<int>(TokenKind::Gt)},
-        {"GE", static_cast<int>(TokenKind::Ge)},         {"PLUS", static_cast<int>(TokenKind::Plus)},
-        {"MINUS", static_cast<int>(TokenKind::Minus)},   {"STAR", static_cast<int>(TokenKind::Star)},
-        {"SLASH", static_cast<int>(TokenKind::Slash)},   {"LAND", static_cast<int>(TokenKind::Land)},
-        {"LOR", static_cast<int>(TokenKind::Lor)},       {"LPAREN", static_cast<int>(TokenKind::Lparen)},
-        {"RPAREN", static_cast<int>(TokenKind::Rparen)}, {"LBRACE", static_cast<int>(TokenKind::Lbrace)},
-        {"RBRACE", static_cast<int>(TokenKind::Rbrace)}, {"SEMI", static_cast<int>(TokenKind::Semi)},
-    };
-    return lookup(kTable, sizeof(kTable) / sizeof(kTable[0]), name, known);
+    const BuiltinTokenInfo* info = builtin_token_by_name(name);
+    *known = info != nullptr && info->declarable && !info->keyword;
+    return *known ? info->id : -1;
 }
 
 int keyword_kind_of(std::string_view text, bool* known) {
-    static const KindEntry kTable[] = {
-        {"int", static_cast<int>(TokenKind::KwInt)},   {"if", static_cast<int>(TokenKind::KwIf)},
-        {"else", static_cast<int>(TokenKind::KwElse)}, {"while", static_cast<int>(TokenKind::KwWhile)},
-        {"read", static_cast<int>(TokenKind::KwRead)}, {"write", static_cast<int>(TokenKind::KwWrite)},
-    };
-    return lookup(kTable, sizeof(kTable) / sizeof(kTable[0]), text, known);
+    const BuiltinTokenInfo* info = builtin_token_by_name(text);
+    *known = info != nullptr && info->declarable && info->keyword;
+    return *known ? info->id : -1;
 }
 
-bool emit_scanner(const LexSpec& spec, const Dfa& dfa, std::string& code, DiagnosticSink& diags) {
+bool emit_scanner(const LexSpec& spec, const TokenTable& tokens, const Dfa& dfa, std::string& code,
+                  DiagnosticSink& diags) {
     const std::set<std::string> skips(spec.skips.begin(), spec.skips.end());
     std::set<std::string> rule_tokens;
     for (const LexRule& rule : spec.rules)
         rule_tokens.insert(rule.token);
 
-    for (const std::string& skip : skips) {
+    for (std::size_t i = 0; i < spec.skips.size(); ++i) {
+        const std::string& skip = spec.skips[i];
         if (rule_tokens.count(skip) == 0) {
-            diags.error(codes::kGeneratorInput, "%skip 引用了未定义的规则: " + skip, 0, 0);
+            const SourceLocation loc =
+                i < spec.skipLocations.size() ? spec.skipLocations[i] : SourceLocation{};
+            diags.error(codes::kGeneratorInput, "%skip 引用了未定义的规则: " + skip, loc.line, loc.column);
             return false;
         }
     }
 
     std::vector<int> keyword_kinds;
-    for (const std::string& keyword : spec.keywords) {
-        bool known = false;
-        const int kind = keyword_kind_of(keyword, &known);
-        if (!known) {
-            diags.error(codes::kGeneratorInput, "%keyword 未映射到 TokenKind: " + keyword, 0, 0);
+    for (std::size_t i = 0; i < spec.keywords.size(); ++i) {
+        const std::string& keyword = spec.keywords[i];
+        const TokenEntry* entry = tokens.find(keyword);
+        if (entry == nullptr || !entry->keyword) {
+            const SourceLocation loc =
+                i < spec.keywordLocations.size() ? spec.keywordLocations[i] : SourceLocation{};
+            diags.error(codes::kGeneratorInput, "%keyword 未映射到共享 token 表: " + keyword, loc.line,
+                        loc.column);
             return false;
         }
-        keyword_kinds.push_back(kind);
+        keyword_kinds.push_back(entry->id);
     }
 
     // 每条规则都必须能映射（skip 规则除外），否则生成出来的表会带非法 kind。
     for (const LexRule& rule : spec.rules) {
         if (skips.count(rule.token) != 0)
             continue;
-        bool known = false;
-        token_kind_of(rule.token, &known);
-        if (!known) {
-            diags.error(codes::kGeneratorInput, "规则未映射到 TokenKind: " + rule.token, rule.line, 0);
+        const TokenEntry* entry = tokens.find(rule.token);
+        if (entry == nullptr || entry->keyword) {
+            diags.error(codes::kGeneratorInput, "规则未映射到共享 token 表: " + rule.token, rule.line,
+                        rule.column);
             return false;
         }
     }
@@ -99,8 +71,8 @@ bool emit_scanner(const LexSpec& spec, const Dfa& dfa, std::string& code, Diagno
             kind_by_state[i] = kSkipState;
             continue;
         }
-        bool known = false;
-        kind_by_state[i] = token_kind_of(token, &known);
+        const TokenEntry* entry = tokens.find(token);
+        kind_by_state[i] = entry != nullptr ? entry->id : kNoAccept;
     }
 
     std::ostringstream out;
@@ -153,6 +125,129 @@ bool emit_scanner(const LexSpec& spec, const Dfa& dfa, std::string& code, Diagno
 
     code = out.str();
     return true;
+}
+
+std::string emit_token_kinds(const TokenTable& tokens) {
+    static const std::array<const char*, kBuiltinTokenCount> kEnumNames = {
+        "KwInt", "KwIf",   "KwElse", "KwWhile", "KwRead", "KwWrite", "Ident", "Number", "Assign", "Eq",
+        "Ne",    "Lt",     "Le",     "Gt",      "Ge",     "Plus",    "Minus", "Star",   "Slash",  "Land",
+        "Lor",   "Lparen", "Rparen", "Lbrace",  "Rbrace", "Semi",    "Eof",   "Error",
+    };
+    std::ostringstream out;
+    out << "// GENERATED - DO NOT EDIT\n"
+        << "// 由 mc-gen 根据 .lex 声明与共享 TokenTable 生成；请重新运行 mc-gen 更新。\n"
+        << "#pragma once\n\n"
+        << "namespace mc {\n\n"
+        << "// 内建 0-27 保留名称与数值不变；自定义 token 从 28 起按 .lex 声明行列顺序追加。\n"
+        << "enum class TokenKind {\n";
+    for (const char* name : kEnumNames)
+        out << "    " << name << ",\n";
+    for (const TokenEntry& entry : tokens.entries) {
+        if (entry.id >= kBuiltinTokenCount)
+            out << "    Custom" << entry.id << ",\n";
+    }
+    out << "};\n\n"
+        << "}  // namespace mc\n";
+    return out.str();
+}
+
+std::string emit_token_table(const TokenTable& tokens) {
+    std::vector<const TokenEntry*> custom;
+    for (const TokenEntry& entry : tokens.entries)
+        if (entry.id >= kBuiltinTokenCount)
+            custom.push_back(&entry);
+
+    std::ostringstream out;
+    out << "// GENERATED - DO NOT EDIT\n"
+        << "// 由 mc-gen 根据 .lex 声明生成的共享 token 名称/编号查询。\n"
+        << "#include \"front/token.h\"\n\n"
+        << "#include <string_view>\n\n"
+        << "namespace mc {\nnamespace {\n\n"
+        << "constexpr int kBuiltinTokenCount = " << kBuiltinTokenCount << ";\n\n"
+        << "struct TokenInfo {\n"
+        << "    const char* grammar;\n"
+        << "    const char* display;\n"
+        << "};\n\n"
+        << "const TokenInfo kBuiltin[kBuiltinTokenCount] = {\n";
+    for (const BuiltinTokenInfo& token : builtin_tokens()) {
+        out << "    {";
+        if (token.name != nullptr)
+            out << "\"" << token.name << "\"";
+        else
+            out << "nullptr";
+        out << ", \"" << token.display << "\"},\n";
+    }
+    out << "};\n\n"
+        << "struct DeclaredInfo {\n"
+        << "    const char* name;\n"
+        << "    int id;\n"
+        << "    bool keyword;\n"
+        << "};\n\n"
+        << "const DeclaredInfo kDeclared[] = {\n";
+    if (tokens.entries.empty()) {
+        out << "    {nullptr, -1, false},\n";
+    } else {
+        for (const TokenEntry& entry : tokens.entries) {
+            out << "    {\"" << entry.name << "\", " << entry.id << ", " << (entry.keyword ? "true" : "false")
+                << "},\n";
+        }
+    }
+    out << "};\n"
+        << "constexpr int kDeclaredCount = " << tokens.entries.size() << ";\n\n"
+        << "struct CustomInfo {\n"
+        << "    int id;\n"
+        << "    const char* grammar;\n"
+        << "    const char* display;\n"
+        << "};\n\n"
+        << "const CustomInfo kCustom[] = {\n";
+    if (custom.empty()) {
+        out << "    {-1, nullptr, nullptr},\n";
+    } else {
+        for (const TokenEntry* entry : custom) {
+            out << "    {" << entry->id << ", \"" << entry->name << "\", \"" << entry->display << "\"},\n";
+        }
+    }
+    out << "};\n"
+        << "constexpr int kCustomCount = " << custom.size() << ";\n\n"
+        << "}  // namespace\n\n"
+        << "const char* grammar_name(TokenKind kind) {\n"
+        << "    const int id = static_cast<int>(kind);\n"
+        << "    if (id >= 0 && id < kBuiltinTokenCount)\n"
+        << "        return kBuiltin[id].grammar;\n"
+        << "    for (int i = 0; i < kCustomCount; ++i) {\n"
+        << "        if (kCustom[i].id == id)\n"
+        << "            return kCustom[i].grammar;\n"
+        << "    }\n"
+        << "    return nullptr;\n"
+        << "}\n\n"
+        << "const char* to_string(TokenKind kind) {\n"
+        << "    const int id = static_cast<int>(kind);\n"
+        << "    if (id >= 0 && id < kBuiltinTokenCount)\n"
+        << "        return kBuiltin[id].display;\n"
+        << "    for (int i = 0; i < kCustomCount; ++i) {\n"
+        << "        if (kCustom[i].id == id)\n"
+        << "            return kCustom[i].display;\n"
+        << "    }\n"
+        << "    return \"<?>\";\n"
+        << "}\n\n"
+        << "std::optional<TokenKind> token_kind_by_name(std::string_view name) {\n"
+        << "    if (name == \"$\")\n"
+        << "        return TokenKind::Eof;\n"
+        << "    for (int i = 0; i < kDeclaredCount; ++i) {\n"
+        << "        if (name == kDeclared[i].name)\n"
+        << "            return static_cast<TokenKind>(kDeclared[i].id);\n"
+        << "    }\n"
+        << "    return std::nullopt;\n"
+        << "}\n\n"
+        << "std::optional<TokenKind> keyword_kind(std::string_view text) {\n"
+        << "    for (int i = 0; i < kDeclaredCount; ++i) {\n"
+        << "        if (kDeclared[i].keyword && text == kDeclared[i].name)\n"
+        << "            return static_cast<TokenKind>(kDeclared[i].id);\n"
+        << "    }\n"
+        << "    return std::nullopt;\n"
+        << "}\n\n"
+        << "}  // namespace mc\n";
+    return out.str();
 }
 
 }  // namespace mc::lexgen

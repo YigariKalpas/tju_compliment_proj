@@ -6,7 +6,7 @@
 
 ## 1. 阅读基线与代码入口
 
-本文整理于 2026-12-17。算法和工具基于 develop 的 `93aadf1`，解析驱动和共享 Token 名称映射按 [PR #43 的 7c963f7 版本](https://github.com/YigariKalpas/tju_compliment_proj/blob/7c963f74da831bc1ce140ff2bfaf5c5c21aa7467/src/front/parser.cpp)讲解。后者在整理时尚待合并，查看旧 develop 的 parser.cpp 仍可能看到占位实现。合并状态以 PR 页面为准。
+本文初稿整理于 2026-12-17，2026-12-19 同步 develop `4ea0227`，已包含 PR #43、#45、#47。解析算法按 [PR #43 的 7c963f7 版本](https://github.com/YigariKalpas/tju_compliment_proj/blob/7c963f74da831bc1ce140ff2bfaf5c5c21aa7467/src/front/parser.cpp)讲解，该实现现已合入。PR #47 新增自定义 Token 生成和共享查询，见第 11 节。固定提交链接供核对当时的实现。
 
 | 任务 | 内容 | 主要入口 |
 | --- | --- | --- |
@@ -344,7 +344,7 @@ PR #43 中 grammar_name 返回文法名称，to_string 返回显示文本，反�
 
 规则实验可能把原文 `-` 识别成 PLUS，语法和 TAC 应按加法处理，lexeme 仍保留 `-`。因此 Binary/Unary 使用类别的规范显示文本，标识符和数字继续使用词素。
 
-当前 TokenKind 仍绑定固定 mini-C 类别，写一个新规则名称不会自动扩展所有模块。自定义名称和编号是 #23 增强，普通名称映射是 #42，二者不能混为一项已完成功能。
+PR #47 已实现 #23 的自定义名称和统一编号。内建 0–27 保留，自定义从 28 起按声明顺序编号，生成 token_kinds.gen.h 和 token_table.gen.cpp。生成器将同一 TokenTable 传给词法与语法生成，检查 .y 的终结符是否由 .lex 声明；运行时查询函数来自生成表。详细说明见 [自定义 Token](custom-tokens.md)。新增类别和小文法识别已验证，但增加一种运算并进入正式 AST/TAC/解释执行，仍要同步各阶段的语义处理。
 
 ## 12. 错误各归谁处理
 
@@ -354,7 +354,7 @@ PR #43 中 grammar_name 返回文法名称，to_string 返回显示文本，反�
 | 建表 | 未允许的移进/归约或归约/归约 | 列出候选并拒绝生成可用表 |
 | A 词法 | 非法字符、非法词素 | Scanner 诊断，解析器遇到 Error 或错误后停止 |
 | B 语法 | 不匹配的 Token、缺结尾 | E3001 普通 Token 不匹配；E3002 意外 EOF |
-| B 表一致性 | 缺动作、无效状态或 GOTO | E9001 |
+| B 表一致性 | 产生式缺少 AST 归约动作、无效状态或 GOTO | E9001 |
 | C 语义 | 未声明、重复声明等 | 使用 AST 位置报告，失败后不继续执行 |
 | D 运行时 | 除零、输入读取失败等 | 按执行约定报告 |
 
@@ -437,7 +437,7 @@ CI 在 Windows/MSVC、Linux/GCC、Linux/Clang、macOS/Clang 上构建测试，�
 
 2026-12-17 在上述 develop 基线加本文教学工具的分支上，使用 MSVC 19.44、C++17、Release 和 MC_WERROR=ON 完成构建。109 个基线单元用例通过，CTest 的 unit、lr_stages、learning_stages、learning_inputs 共 4 项全部通过，mc --selftest 的 7 项检查通过。另核对中文文法路径、20 个本地文档链接和两个教学 C++ 文件的 clang-format 23.1.5 格式。默认关闭教学工具时也完成构建，CTest 2/2 与自检 7/7 通过。
 
-这些数量对应本次分支基线，未计入尚待合并 PR #43 的新增用例。远端其他系统的 CI 结果以本 PR 检查页面为准。
+这些数量是初稿基线的历史记录。PR #43 和 #47 已合入；同步后的结果单独记录在本 PR 复验评论，远端其他系统的 CI 结果以最新提交的检查页面为准。
 
 ## 16. 答辩与阅读顺序
 
@@ -456,8 +456,8 @@ CI 在 Windows/MSVC、Linux/GCC、Linux/Clang、macOS/Clang 上构建测试，�
 | 为什么 LALR 仍可能冲突 | 同心合并把不同上下文的归约条件取了并集 |
 | AST 与语法树的差别 | 省略标点和辅助层，保留语义与计算结构 |
 | 谁负责 AST 图 | B 产生真实 AST，D 导出 DOT/SVG |
-| 新 token 声明就可用吗 | 固定类别与语义动作仍需同步，动态编号是增强 |
+| 新 token 声明就可用吗 | #47 支持生成、扫描和小文法识别；新增正式语义仍需 AST/TAC/执行配合 |
 | 怎样证明真实查表 | 展示生成表、栈上移进归约和独立走表实验 |
-| 当前限制 | 固定 mini-C 语义动作、首错停止、动态 token 和页面步骤表按增强推进 |
+| 当前限制 | 固定 mini-C 语义动作、首错停止；页面步骤表 #24 尚未实现 |
 
-第一遍看本文与 nullable.y；第二遍顺着 grammar.cpp、lr.cpp、automaton.cpp、table.cpp、parsegen.cpp；第三遍阅读 PR #43 的 token.cpp 和 parser.cpp，再对照 C 的 sema/tac 与 D 的 interp。准备时应能脱离代码说明 FIRST(A b)、FIRST(βa)、同心合并和 ε 归约不消耗输入这四件事。
+第一遍看本文与 nullable.y；第二遍顺着 grammar.cpp、lr.cpp、automaton.cpp、table.cpp、parsegen.cpp；第三遍阅读 PR #43 的 parser.cpp 和 PR #47 的生成 Token 查询表，再对照 C 的 sema/tac 与 D 的 interp。准备时应能脱离代码说明 FIRST(A b)、FIRST(βa)、同心合并和 ε 归约不消耗输入这四件事。

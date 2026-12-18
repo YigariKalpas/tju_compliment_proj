@@ -6,40 +6,13 @@
 #include <string>
 #include <string_view>
 
+// 内建 0–27 保留名称/数值，自定义 token 从 28 起按 .lex 声明行列顺序追加（#23）。
+#include "gen/token_kinds.gen.h"
+
 namespace mc {
 
-// 对应 specs/mini-c.lex 的 token 集合：枚举用 CamelCase，规则名（IDENT/NUMBER 等）由 codegen 映射；
-// WS/COMMENT 为 skip，不进入枚举。
-enum class TokenKind {
-    KwInt,
-    KwIf,
-    KwElse,
-    KwWhile,
-    KwRead,
-    KwWrite,
-    Ident,
-    Number,
-    Assign,
-    Eq,
-    Ne,
-    Lt,
-    Le,
-    Gt,
-    Ge,
-    Plus,
-    Minus,
-    Star,
-    Slash,
-    Land,
-    Lor,
-    Lparen,
-    Rparen,
-    Lbrace,
-    Rbrace,
-    Semi,
-    Eof,
-    Error,
-};
+// TokenKind 由 gen/token_kinds.gen.h 提供；自定义枚举按编号生成安全名称（如 Custom28），
+// 原始声明名保存在生成的共享 token 表中。WS/COMMENT 为 skip，不进入枚举。
 
 struct Token {
     TokenKind kind = TokenKind::Eof;
@@ -55,6 +28,11 @@ struct Token {
 
 // 诊断文案用：关键字返回源码拼写（"int"），运算符返回符号（"<="），其余返回大写 TOKEN 名。
 const char* to_string(TokenKind kind);
+
+// ACTION 列名：PLUS 等普通终结符使用 .y 名称，Eof 使用 "$"。
+// Error 和无效 kind 返回 nullptr，不可送入语法分析表。
+const char* grammar_name(TokenKind kind);
+std::optional<TokenKind> token_kind_by_name(std::string_view name);
 
 // 词法 dump 的一行（黄金文件 .expected.tokens 按此比对）：`行:列 TOKEN [词素]`。
 // Ident/Number/Error 保留词素；关键字与运算符不重复源码拼写。
