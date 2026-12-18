@@ -4,6 +4,7 @@
 #include <exception>
 #include <string>
 
+#include "cli/args.h"
 #include "common/diagnostic.h"
 #include "lexgen/lexgen.h"
 #include "parsegen/parsegen.h"
@@ -33,7 +34,12 @@ void printDiags(const mc::DiagnosticSink& diags) {
 
 }  // namespace
 
-int main(int argc, char** argv) {
+#ifdef _WIN32
+int wmain(int argc, wchar_t** raw) {
+#else
+int main(int argc, char** raw) {
+#endif
+    const auto argv = mc::cli::utf8_args(argc, raw);
     if (argc < 2) {
         printUsage();
         return 2;

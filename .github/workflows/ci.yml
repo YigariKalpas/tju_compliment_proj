@@ -64,6 +64,18 @@ jobs:
         shell: bash
         run: cmake --build build --config Release -j 4
 
+      - name: 为 CLI 的 SVG 回归提供 Graphviz
+        if: matrix.name == 'linux-gcc'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v dot >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends graphviz
+          fi
+          dot -V
+          python3 tests/e2e/cli.py build/mc svg
+
       - name: 单元测试
         shell: bash
         run: ctest --test-dir build -C Release --output-on-failure

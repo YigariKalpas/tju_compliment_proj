@@ -50,15 +50,15 @@ samples/demo.mc ──► token 流 → AST → 语义检查 → TAC（四元式
 | C++ 编译器 | g++ ≥ 10 / clang++ ≥ 12 / MSVC 2019+ | 需 C++17 |
 | CMake | ≥ 3.20 | `cmake --build` 多配置 |
 | Graphviz | ≥ 2.50 | 出图用 |
-| Python 3（可选） | ≥ 3.8 | 只给 `tools/` 里的覆盖率/脚本用作辅助 |
+| Python 3（可选） | ≥ 3.8 | 运行 CLI 端到端、LR 阶段和辅助脚本 |
 
 当前测试使用仓库自带的轻量测试框架，无需下载测试依赖。
 
 ### 3.2 生成器使用方式
 
-`mc-gen` 从规则生成词法表和 LALR 分析表，重新构建后生效。详见[文法读取说明](docs/grammar-reader.md)与[从 FIRST 到 LALR 分析表](docs/lalr.md)。源码解析和构造 AST 属于 #14。以下示例使用单配置构建目录，Visual Studio 的 Release 程序位于 `build/Release/`。
+`mc-gen` 从规则生成词法表和 LALR 分析表，重新构建后生效。详见[文法读取说明](docs/grammar-reader.md)与[从 FIRST 到 LALR 分析表](docs/lalr.md)。源码解析与 AST 构造见[解析器说明](docs/parser.md)。以下示例使用单配置构建目录，Visual Studio 的 Release 程序位于 `build/Release/`。
 
-词法自动机图与状态数已提供独立 C++ 导出接口，调用方式、DOT 编码、实测状态数与 Graphviz 产物见[自动机图说明](docs/lexgen-automata.md)；命令行 `--dump-nfa/--dump-dfa/--dump-min` 由 #18 CLI 接入。
+词法自动机图与状态数已提供独立 C++ 导出接口，调用方式、DOT 编码、实测状态数与 Graphviz 产物见[自动机图说明](docs/lexgen-automata.md)。
 
 ```bash
 # 规则 → 分析器源码（生成的 .cpp 落到 gen/，随仓库提交并标注 generated）
@@ -68,12 +68,27 @@ cmake --build build --config Release
 ./build/lr-debug specs/mini-c.y --summary
 ./build/lr-debug tests/fixtures/lr/nullable.y verbose
 
-# 后续图形展示的目标命令
-./build/mc samples/demo.mc --dump-nfa --dump-dfa --dump-min --dump-lr0
+# 单独从词法规则生成自动机 DOT
+./build/mc --dump-nfa --dump-dfa --dump-min
 dot -Tsvg out/dfa.dot -o out/dfa.svg
 ```
 
-### 3.3 环境与脚本
+### 3.3 编译运行和 AST 导出
+
+在仓库根目录执行。以下示例使用单配置构建目录，Visual Studio 用户将 `./build/mc` 换为 `./build/Release/mc.exe`。
+
+```powershell
+cmake -S . -B build
+cmake --build build --config Release -j 4
+'3' | ./build/mc samples/demo.mc
+./build/mc tests/e2e/flow.mc --input tests/e2e/flow.in
+./build/mc samples/demo.mc --dump-tokens --dump-ast --dump-tac --ast-svg --out out/demo
+ctest --test-dir build -C Release --output-on-failure
+```
+
+前两次运行分别输出 `-6` 和两行 `10`、`1`。第三条 mc 命令只导出 `tokens.txt`、`ast.txt`、`tac.txt`、`ast.dot` 和 `ast.svg`。生成 SVG 需要 PATH 中有 Graphviz 的 `dot`，只需 DOT 时改用 `--ast-dot`。如需导出并执行，加 `--run` 并提供输入。完整选项、退出码和页面接入见 [CLI 说明](docs/cli.md)。
+
+### 3.4 环境与脚本
 
 仓库根的 `.toolchain/`（不入库）是便携 MSYS2 工具链（gcc 16 + cmake + ninja + make + graphviz），无需系统安装或管理员权限。
 
@@ -188,11 +203,11 @@ if (c) s;    -> If(kids=[c, s, nullptr])
 
 ### 6.2 解析器与 Token 映射
 
-`mc::parse(source, diags, arena)` 已接入生成的 LALR 表并构造 AST，成功后用 `mc::dump(*result.root)` 输出文本。动作、诊断及测试见[解析器说明](docs/parser.md)。文法列名通过 `grammar_name` 查询，显示使用 `to_string`，接口与完整映射见[Token 名称说明](docs/parser-token-mapping.md)。CLI 与图形显示由 #18 接入。
+`mc::parse(source, diags, arena)` 已接入生成的 LALR 表并构造 AST，成功后用 `mc::dump(*result.root)` 输出文本。动作、诊断及测试见[解析器说明](docs/parser.md)。文法列名通过 `grammar_name` 查询，显示使用 `to_string`，接口与完整映射见[Token 名称说明](docs/parser-token-mapping.md)。CLI 与图形显示见[运行说明](docs/cli.md)。
 
 ### 6.3 TAC 解释执行
 
-`mc::interpret(program, in, out)` 执行手写或由 `mc::lower` 生成的四元式，支持赋值、四则运算、`neg`、比较、读写和控制流。每次调用独立保存变量、临时量和标号。解释器在首次读写前检查所有标号与跳转目标，按零为假、非零为真的约定执行分支、循环和短路跳转。成功返回 0，失败向标准错误流写入指令位置与原因并返回 1。样例和验证命令见[解释器说明](docs/tac-interpreter.md)。命令行接入由 #18 跟进。
+`mc::interpret(program, in, out)` 执行手写或由 `mc::lower` 生成的四元式，支持赋值、四则运算、`neg`、比较、读写和控制流。每次调用独立保存变量、临时量和标号。解释器在首次读写前检查所有标号与跳转目标，按零为假、非零为真的约定执行分支、循环和短路跳转。成功返回 0，失败向标准错误流写入指令位置与原因并返回 1。样例和验证命令见[解释器说明](docs/tac-interpreter.md)。`mc` 使用该接口执行生成的 TAC。
 
 ---
 
