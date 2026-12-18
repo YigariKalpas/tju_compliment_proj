@@ -32,7 +32,7 @@
 
 ## 2. 生成物与运行时查询
 
-`mc-gen` 一次生成并原子替换四份文件：
+`mc-gen` 一次生成四份文件，并在全部校验通过后备份旧文件、逐文件替换：
 
 | 文件 | 内容 |
 |---|---|
@@ -77,10 +77,18 @@
 | `.y %token` 引用未声明名称 | `.y` 的 `%token` 声明处 |
 
 `mc-gen` 先在目标目录同级的临时目录中完成 lexgen 与 parsegen 的全部校验和
-生成，再备份旧的四份生成物并移入新文件；任一阶段失败（含规则错误、冲突、
-`.y` 未知名称、写出或替换失败）都会清理临时目录并回滚，目标目录原有四份
-生成物逐字节不变。退出码：成功 `0`；可诊断生成错误 `1`（输出 `E9001` 等诊断）；
-未预期异常 `3`；命令行用法错误仍为 `2`。
+生成；规则错误、冲突、`.y` 未知名称或写出失败（包括关闭输出流时才发现写出失败）
+不会改动目标目录。全部新文件生成成功后，`mc-gen` 将目标目录已有的四份旧生成物
+备份到临时目录的 `.backup/`，再按 `src/common/artifact_writer.cpp` 的顺序逐文件
+`rename` 替换；任一替换失败时逆序移除已移入的新文件并恢复旧文件。
+
+需要明确：**逐文件替换不是跨文件原子事务**。在极短的替换窗口内，并发读者可能观察到
+新旧文件混合；因此必须由失败回滚保证最终一致性，而不是把四个 `rename` 称为原子操作。
+若回滚时移除新文件或恢复旧文件也失败（例如目标路径被占用或出现同名目录），
+`mc-gen` 不删除临时目录，保留 `.backup/` 中未恢复的旧生成物，并在 `E9001` 诊断中
+给出备份路径；此时应停止继续生成，人工从该路径恢复旧文件后再重试。只有回滚完整
+成功或尚未开始替换时才清理临时目录。退出码：成功 `0`；可诊断生成错误 `1`（输出
+`E9001` 等诊断）；未预期异常 `3`；命令行用法错误仍为 `2`。
 
 ## 4. 验收样例
 
@@ -117,6 +125,9 @@ ctest --test-dir build --output-on-failure
 
 ## 5. 测试与验证
 
+- `tests/unit/test_artifact_writer.cpp`：用可注入的替换前钩子验证整套替换成功、
+  中途替换失败后完整回滚、回滚不完整时保留 `.backup/` 且诊断含备份路径、
+  非普通目标文件不修改其他旧文件；覆盖 D 复核指出的删除/恢复错误被忽略问题。
 - `tests/unit/test_token_table.cpp`：mini-C 内建 26 项固定映射；自定义
   `PERCENT`/`times` 两种先后顺序编号；内建子集只暴露实际声明名称；重复、冲突、
   保留名、非法名称、未知 `%skip` 的 `E9001` 行列；自定义生成确定性与安全枚举名。
@@ -127,14 +138,17 @@ ctest --test-dir build --output-on-failure
 - `tests/integration/custom_tokens.cpp`（CTest `custom_tokens`）：使用独立生成的
   token 表、扫描器表和小文法 LALR 表，验证 `PERCENT`/`times` 生成、扫描、
   format、lexeme、关键字表和小文法识别。
-- `tests/e2e/mc_gen.py`（CTest `mc_gen_e2e`）：验证生成物、失败时旧四份文件
-  逐字节不变、临时目录清理、目标为目录时的回滚以及退出码。
+- `tests/e2e/mc_gen.py`（CTest `mc_gen_e2e`）：验证真实 `mc-gen` 生成物、失败
+  时旧四份文件逐字节不变、临时目录清理、目标为目录时的回滚以及退出码。
 
 本机验证（Windows、g++ 16.2.0、CMake 4.5.1、MinGW Makefiles、
-`-DMC_WERROR=ON`，构建目录 `build/issue23-bootstrap`）：
-`mc_tests` **132/132**，CTest **6/6**，`mc --selftest` **7/7**；`mc-gen` 重建
-仓库四份生成物与提交文件逐字节一致，`gen/lexer.gen.cpp`/`gen/parser.gen.cpp`
-与既有 mini-C 输出无差异；clang-format 23.1.5 与 `git diff --check` 通过。
+`-DMC_WERROR=ON`，已同步 #18/#43/#45 后的新构建目录 `build/issue23-fix`）：
+`mc_tests` **136/136**（含 4 项 artifact writer 回滚测试），CTest **10/10**
+（`unit`、`cli_smoke`、`cli_pipeline`、`cli_errors`、`cli_svg`、`lr_stages`、
+`parser_rule_eq`、`parser_rule_swap`、`custom_tokens`、`mc_gen_e2e`），
+`mc --selftest` **7/7**；规则变化实验 6/6 通过；`mc-gen` 重建仓库四份生成物与提交
+文件逐字节一致，`gen/lexer.gen.cpp`/`gen/parser.gen.cpp` 与既有 mini-C 输出无差异；
+clang-format 23.1.5 与 `git diff --check` 通过。
 
 ## 6. 已知限制
 

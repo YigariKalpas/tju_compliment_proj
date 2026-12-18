@@ -44,7 +44,7 @@ g++ -std=c++17 -Wall -Wextra -Wpedantic -I src -I . `
 .\build\lex-experiments\<case>\runner.exe experiments\lexgen\cases\<case>\input.mc build\lex-experiments\<case>\output.txt
 ```
 
-说明：`run.ps1` 每次先清空 `build/lex-experiments/<case>` 再调用 `mc-gen`，只接受退出码 0（保留对旧版本占位退出码 3 的兼容检查），且要求本次确实新生成 `lexer.gen.cpp`；生成失败不会复用旧表，也不会在 `-Update` 下改写基准，脚本返回非零。当前 `mc-gen` 一次生成 `lexer.gen.cpp`、`parser.gen.cpp`、`token_kinds.gen.h` 与 `token_table.gen.cpp`，并先写临时目录再原子替换目标目录（#23/#41 口径）。实验 runner 与正式前端共享 `gen/token_table.gen.cpp` 提供名称/显示查询。
+说明：`run.ps1` 每次先清空 `build/lex-experiments/<case>` 再调用 `mc-gen`，只接受退出码 0（保留对旧版本占位退出码 3 的兼容检查），且要求本次确实新生成 `lexer.gen.cpp`；生成失败不会复用旧表，也不会在 `-Update` 下改写基准，脚本返回非零。当前 `mc-gen` 一次生成 `lexer.gen.cpp`、`parser.gen.cpp`、`token_kinds.gen.h` 与 `token_table.gen.cpp`，先在临时目录完成全部生成，成功后备份旧文件并逐文件替换、失败回滚；回滚不完整时保留备份并报告路径（#23/#41 口径）。实验 runner 与正式前端共享 `gen/token_table.gen.cpp` 提供名称/显示查询。
 
 ## 用例索引
 

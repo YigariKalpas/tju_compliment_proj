@@ -60,7 +60,7 @@ samples/demo.mc ──► token 流 → AST → 语义检查 → TAC（四元式
 
 词法自动机图与状态数已提供独立 C++ 导出接口，调用方式、DOT 编码、实测状态数与 Graphviz 产物见[自动机图说明](docs/lexgen-automata.md)。
 
-自定义 token 与关键字按 `.lex` 声明生成统一编号，`mc-gen` 一次生成并原子替换 `gen/lexer.gen.cpp`、`gen/parser.gen.cpp`、`gen/token_kinds.gen.h`、`gen/token_table.gen.cpp`；声明格式、编号与失败写出见[自定义 token 与关键字](docs/custom-tokens.md)。
+自定义 token 与关键字按 `.lex` 声明生成统一编号，`mc-gen` 一次生成 `gen/lexer.gen.cpp`、`gen/parser.gen.cpp`、`gen/token_kinds.gen.h`、`gen/token_table.gen.cpp`，成功后在临时目录备份旧文件并逐文件替换、失败回滚；回滚不完整时保留备份并报告路径。声明格式、编号与失败写出见[自定义 token 与关键字](docs/custom-tokens.md)。
 
 ```bash
 # 规则 → 分析器源码（生成的 .cpp 落到 gen/，随仓库提交并标注 generated）

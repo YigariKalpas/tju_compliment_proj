@@ -74,18 +74,18 @@ std::optional<TokenKind> keyword_kind(std::string_view text);         // 按关�
 - `grammar_name`：普通终结符使用 `.y` 名称（如 `PLUS`、`ASSIGN`），`Eof` 单独映射为 `$`；`Error` 停止解析，不查询表；skip 不进表。
 - `display_text`/`to_string`：现有 `format`/dump 继续使用显示文本（`PLUS` 显示 `+`、`ASSIGN` 显示 `=`，黄金输出不变）；自定义普通 token 显示其声明名（不追加 `lexeme`），`Token.lexeme` 仍保留源码原文；自定义关键字显示关键字原文。
 - 运行时不再手写 switch/if：`to_string`、`keyword_kind`、`grammar_name`、`token_kind_by_name` 由生成的 token 表实现（`front/token.cpp` 只保留 `format`）；`lexgen` 代码生成器运行时使用自己解析出的动态 `TokenTable` 写入数字编号，不再包含硬编码映射。
-- **生成物集合与替换粒度**：新增 `gen/token_kinds.gen.h`、`gen/token_table.gen.cpp`，与原有 `gen/lexer.gen.cpp`、`gen/parser.gen.cpp` 一起构成一套版本化生成物；原子替换与回滚必须覆盖全套文件，不能只替换其中一部分，避免旧新版本混用。
+- **生成物集合与替换粒度**：新增 `gen/token_kinds.gen.h`、`gen/token_table.gen.cpp`，与原有 `gen/lexer.gen.cpp`、`gen/parser.gen.cpp` 一起构成一套版本化生成物；整套文件的替换与失败回滚必须覆盖全套文件，不能只替换其中一部分，避免旧新版本混用。
 
 ### 3.3 生成期与运行时的分工
 
 - **生成期（`mc-gen`）**：`lexgen` 从 `.lex` 建立动态 `TokenTable`（名称、编号、是否关键字、是否 skip、声明位置），用它生成 `lexer.gen.cpp` 与 token 表生成物；`parsegen` 生成分析表/解析驱动时接收同一张表，把 `.y` 的终结符名称映射为运行时编号，并生成对应的名称查表/常量。新 token/关键字在生成器进程内即可识别，不依赖编译进 `mc-gen` 的旧枚举。
 - **运行期（被测程序/`mc`）**：编译 `gen/token_kinds.gen.h` 与 token 表；扫描器返回生成的 `TokenKind`；解析驱动按生成映射消费 token；`format`/诊断使用同一名称表。
 - **接口传递（已确认）**：`parsegen` 采用**进程内传 `const TokenTable&` 的 `generate` 重载**，由 `mc-gen` 在 lexgen 后传入同一张表，用 `%token` 校验未知名称；保留现有三参数 `generate(grammarPath, outDir, diags)` 入口用于独立文法测试，不改变已有调用方。不引入共享 manifest，也不在 parsegen 中硬编码第二份 token 表。`mc-gen` 沿用 #42 的 ACTION 列名（`grammar_name`）口径。
-- **失败写出顺序**：`mc-gen` 必须先在内存或临时目录完成 lexgen/parsegen 两端的校验与生成，全部成功后再替换目标目录；替换失败要能回滚。任何规则错误、文法错误、冲突或 `.y` 未知名称失败时，目标目录原有全套生成物（含 `token_kinds.gen.h`、`token_table.gen.cpp`）必须逐字节不变。该项与 #41 的生成器失败口径一致，由 #41 收口实现与回归。
+- **失败写出顺序**：`mc-gen` 必须先在内存或临时目录完成 lexgen/parsegen 两端的校验与生成，全部成功后再替换目标目录；替换失败要能回滚。任何规则错误、文法错误、冲突或 `.y` 未知名称失败时，目标目录原有全套生成物（含 `token_kinds.gen.h`、`token_table.gen.cpp`）必须逐字节不变；逐文件替换不是跨文件原子事务，若替换或回滚不完整，必须保留 `.backup/` 中的唯一旧副本并在诊断中报告路径。该项与 #41 的生成器失败口径一致，由 #41 收口实现与回归。
 
 ## 4. 诊断规则
 
-所有声明/映射类生成器输入错误统一沿用 `E9001`（见 `docs/error-codes.md`），带行列写入 `DiagnosticSink`；生成失败返回 `false`/`nullopt`，不覆盖旧生成物。退出码统一为：成功 `0`；规则/文法/声明/冲突/未知名称/读写等可诊断生成错误 `1`（并输出 `E9001` 等诊断）；未预期异常 `3`。任何失败（含 `.y` 未知名称）时目标目录内**全套**旧生成物（`lexer.gen.cpp`、`parser.gen.cpp`、`token_kinds.gen.h`、`token_table.gen.cpp` 等）必须逐字节不变；替换失败必须回滚。
+所有声明/映射类生成器输入错误统一沿用 `E9001`（见 `docs/error-codes.md`），带行列写入 `DiagnosticSink`；生成失败返回 `false`/`nullopt`，不覆盖旧生成物。退出码统一为：成功 `0`；规则/文法/声明/冲突/未知名称/读写等可诊断生成错误 `1`（并输出 `E9001` 等诊断）；未预期异常 `3`。任何失败（含 `.y` 未知名称）时目标目录内**全套**旧生成物（`lexer.gen.cpp`、`parser.gen.cpp`、`token_kinds.gen.h`、`token_table.gen.cpp` 等）必须逐字节不变；替换失败必须回滚，回滚不完整时保留备份并报告路径。
 
 | 场景 | 触发条件 | 位置 |
 |---|---|---|
@@ -169,7 +169,7 @@ Expr : NUMBER PERCENT NUMBER
 - **公共头文件变动影响 C/D**：`TokenKind` 类型和 `Token` 结构不变，只扩展枚举并在 C 的语义/IR 代码中使用现有枚举名；实施前在 #23 评论中通知 B/C/D 并请 D 复核 CLI/页面输出。
 - **parsegen 接口变更**：采用 `const TokenTable&` 重载并保留三参数入口；与 B 的 #13/#14 合并窗口错开，避免接口冲突。
 - **生成器不能依赖自身未生成的新枚举**：`mc-gen` 内始终用动态 `TokenTable` 完成名称→编号转换，生成的 `TokenKind` 仅供被编译的扫描器/解析器使用。
-- **失败写出**：与 #41 协调，先用临时目录/内存生成再替换；覆盖 `lexer.gen.cpp`、`parser.gen.cpp`、`token_kinds.gen.h`、`token_table.gen.cpp` 全套生成物的原子替换与回滚，退出码按 0/1/3 统一，避免语法表失败时旧词法文件已被覆盖。
+- **失败写出**：与 #41 协调，先用临时目录/内存生成再备份替换；覆盖 `lexer.gen.cpp`、`parser.gen.cpp`、`token_kinds.gen.h`、`token_table.gen.cpp` 全套生成物的替换与失败回滚（逐文件替换不是跨文件原子事务；回滚不完整时保留 `.backup/` 并报告路径），退出码按 0/1/3 统一，避免语法表失败时旧词法文件已被覆盖。
 - **增强不阻塞核心**：本设计文档不进入 `src/`、`gen/` 或 `specs/`；实现分支基于已完成的解析器/Token 映射，待上游 PR 合并后同步 develop 复验，不改变主干冻结内容。
 
 ## 9. 评审确认结论（原开放问题已答复）
@@ -182,7 +182,7 @@ Expr : NUMBER PERCENT NUMBER
 4. 所有声明/映射错误沿用 `E9001`，带行列位置。
 5. 自定义普通 token 的 `format` 显示声明名，`Token.lexeme` 仍保留源码原文；关键字显示原文。
 6. 生成器退出码统一：成功 0；可诊断的生成错误 1（输出诊断）；未预期异常 3（与 #41 一致）。
-7. `token_kinds.gen.h`、`token_table.gen.cpp` 等新增生成物与 `lexer.gen.cpp`、`parser.gen.cpp` 一并纳入原子替换与回滚测试，失败时旧产物整套逐字节不变。
+7. `token_kinds.gen.h`、`token_table.gen.cpp` 等新增生成物与 `lexer.gen.cpp`、`parser.gen.cpp` 一并纳入替换与回滚测试：回滚完整时旧产物整套逐字节不变，回滚不完整时保留备份并报告路径。
 8. 解析/下游 AST 语义以 `TokenKind` 为准：AST 运算符节点取规范显示文本（`to_string(kind)`），不直接使用 `token.lexeme`；`Ident`/`IntLit`/声明名仍保留源码词素。该口径与 PR #43 评审中 D 指出的规则变化场景一致。
 
 本文件作为 #23 设计依据；实现按上述口径落地，实际接口、生成命令与验证结果见 [custom-tokens.md](custom-tokens.md)。

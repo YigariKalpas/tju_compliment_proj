@@ -25,7 +25,7 @@ front/token.h 包含生成枚举；front/token.cpp 只保留 format，查询由 
 - `gen/lexer.gen.cpp`、`gen/token_kinds.gen.h`、`gen/token_table.gen.cpp` 由 `mc-gen specs/mini-c.lex ... --out gen` 生成（与 `gen/parser.gen.cpp` 同一套写入），首行 `GENERATED - DO NOT EDIT`；只由生成器重建，不手改。
 - `tests/unit/test_lexgen.cpp` 会现场重生成并与仓库生成物逐字节比对（漂移检查）；中文目录/文件名路径使用 `std::filesystem::u8path`。
 - 生成器输出确定性（不含时间戳），同一规则文件重复生成结果一致。
-- `mc-gen` 先在目标目录同级临时目录完成全部生成，再原子替换四份产物；失败不覆盖旧文件。自定义 token/关键字的声明、编号、诊断与验收样例见 [custom-tokens.md](custom-tokens.md)。
+- `mc-gen` 先在目标目录同级临时目录完成全部生成，再备份旧文件并逐文件替换、失败回滚（逐文件替换存在短暂的混合窗口，不是跨文件原子事务；回滚不完整时保留 `.backup/` 并在诊断给出路径）。自定义 token/关键字的声明、编号、诊断与验收样例见 [custom-tokens.md](custom-tokens.md)。
 
 ## 3. 表结构（`front/lexer_tables.h`）
 
@@ -64,7 +64,8 @@ ctest --test-dir build --output-on-failure
 - `tests/unit/test_golden_tokens.cpp`：遍历 `tests/golden/cases/*.mc`，与 `.expected.tokens` 逐行比对，失败打印首个差异行。
 - `tests/unit/test_lexgen.cpp`：规则解析/生成确定性、CRLF、中文路径、诊断位置，以及 `lexer.gen.cpp` 与两份 token 生成物的漂移检查。
 - `tests/unit/test_token_table.cpp`：内建/自定义声明编号、顺序、子集、冲突与非法声明诊断、生成确定性。
-- `tests/integration/custom_tokens.cpp`、`tests/e2e/mc_gen.py`：真实生成物的自定义 token/关键字扫描与小文法识别；`mc-gen` 失败写出、原子替换与回滚。
+- `tests/integration/custom_tokens.cpp`、`tests/e2e/mc_gen.py`：真实生成物的自定义 token/关键字扫描与小文法识别；`mc-gen` 失败写出、备份替换与回滚。
+- `tests/unit/test_artifact_writer.cpp`：可注入钩子覆盖中途替换失败完整回滚、回滚不完整保留备份并报告路径。
 
 ## 7. 已知限制与口径
 
@@ -89,7 +90,7 @@ ctest --test-dir build --output-on-failure
 | `05-order-eq-first` | `EQ`/`ASSIGN` 均匹配 `=`，`EQ` 在前 | `=` → `Eq` |
 | `06-order-assign-first` | 同 05 但 `ASSIGN` 在前 | `=` → `Assign` |
 
-验证（2026-12-14，Windows，g++ 16.2.0，MinGW Makefiles 构建的 `mc-gen`）：`run.ps1` 6 个用例全部通过，`output.txt` 与重新运行结果一致；详细命令与现象见实验目录 README。这是 `parsegen` 尚未实现时的历史记录：当时 `mc-gen` 在写出 `lexer.gen.cpp` 后以退出码 3 结束；当前 `mc-gen` 已一次生成并原子替换全部四份产物，脚本仍保留对旧占位退出码 3 的兼容检查，并要求本次确实新生成 `lexer.gen.cpp`，生成失败返回非零且不会在 `-Update` 下更新基准。
+验证（2026-12-14，Windows，g++ 16.2.0，MinGW Makefiles 构建的 `mc-gen`）：`run.ps1` 6 个用例全部通过，`output.txt` 与重新运行结果一致；详细命令与现象见实验目录 README。这是 `parsegen` 尚未实现时的历史记录：当时 `mc-gen` 在写出 `lexer.gen.cpp` 后以退出码 3 结束；当前 `mc-gen` 已一次生成全部四份产物并在临时目录备份旧文件后逐文件替换、失败回滚，脚本仍保留对旧占位退出码 3 的兼容检查，并要求本次确实新生成 `lexer.gen.cpp`，生成失败返回非零且不会在 `-Update` 下更新基准。
 
 ## 10. 自定义 token 与共享编号表（#23）
 
