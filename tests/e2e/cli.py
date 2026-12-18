@@ -50,6 +50,24 @@ def smoke():
     subprocess.run([sys.argv[4], grammar, "--summary"], timeout=15, check=True)
 
 
+def path_without_dot():
+    """Hide dot only in the child process, preserving MinGW runtime lookup order."""
+    entries = []
+    for directory in os.get_exec_path():
+        if not directory:
+            continue
+        if not shutil.which("dot", path=directory):
+            entries.append(directory)
+        elif os.name == "nt":
+            # MSYS2 installs Graphviz and the compiler runtime in the same bin.
+            runtime = Path(tempfile.mkdtemp(dir=Path.cwd()))
+            for pattern in ("libgcc_s_*-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll"):
+                for dll in Path(directory).glob(pattern):
+                    shutil.copyfile(dll, runtime / dll.name)
+            entries.append(str(runtime))
+    return os.pathsep.join(entries)
+
+
 def pipeline():
     for src in sorted(CASES.glob("*.mc")):
         data = src.with_suffix(".in")
@@ -77,11 +95,10 @@ def pipeline():
     assert 'label="Unary -\\n3:14"' in dot
     assert dot.count(" -> ") == len(ast.splitlines()) - 1
     assert '"n0" -> "n1" [label="1"]' in dot and "nullptr" not in dot
-    # MinGW also looks up its runtime DLLs on PATH. Keep non-Graphviz directories.
-    path = os.pathsep.join(d for d in os.environ["PATH"].split(os.pathsep)
-                           if d and not shutil.which("dot", path=d))
-    p = invoke(src, "--ast-svg", "--out", "no-dot", env={**os.environ, "PATH": path}, status=1)
-    assert b"Graphviz" in p.stderr
+    env = {**os.environ, "PATH": path_without_dot()}
+    assert not shutil.which("dot", path=env["PATH"])
+    p = invoke(src, "--ast-svg", "--out", "no-dot", env=env, status=1)
+    assert b"Graphviz" in p.stderr and not p.stdout
     assert Path("no-dot/ast.dot").is_file() and not Path("no-dot/ast.svg").exists()
 
 

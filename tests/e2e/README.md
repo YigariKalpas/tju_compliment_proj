@@ -13,4 +13,6 @@ ctest --test-dir build -C Release -R "^cli_" --output-on-failure
 - `cli_errors` 验证词法、语法、语义错误不会进入执行阶段，检查警告、除零、写文件失败和输入文件保护。
 - `cli_svg` 调用 Graphviz 并解析 SVG，检查根元素及真实节点文本。PATH 中没有 dot 时 CTest 将此项标为跳过，完整验收需要安装 Graphviz 并确认该项通过。
 
+在 Windows 模拟缺少 dot 时，测试会把同目录的 MinGW 运行库复制到临时目录，只替换子进程 PATH 中的对应条目。Linux GCC 的 CI 会检查或安装 Graphviz，直接执行 SVG 用例，缺少 dot 时该步骤失败。
+
 命令示例和输出目录约定见 [CLI 说明](../../docs/cli.md)。
