@@ -37,6 +37,7 @@ endfunction()
 
 # ── 基础设施 ────────────────────────────────────────────────────────────────
 add_library(mc_common STATIC
+    src/common/artifact_writer.cpp
     src/common/bitset.cpp
     src/common/diagnostic.cpp
 )
@@ -129,6 +130,7 @@ add_executable(mc_tests
     tests/unit/test_token.cpp
     tests/unit/test_token_mapping.cpp
     tests/unit/test_token_table.cpp
+    tests/unit/test_artifact_writer.cpp
     tests/unit/test_ast.cpp
     tests/unit/test_ast_arena.cpp
     tests/unit/test_sema.cpp

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""#23 mc-gen 写出/失败原子性端到端验证。"""
+"""#23 mc-gen 写出/失败回滚端到端验证。"""
 import subprocess
 import sys
 import tempfile

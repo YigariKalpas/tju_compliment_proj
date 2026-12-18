@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "cli/args.h"
+#include "common/artifact_writer.h"
 #include "common/diagnostic.h"
 #include "common/token_table.h"
 #include "lexgen/lexgen.h"
@@ -76,78 +77,6 @@ bool make_staging_dir(const std::filesystem::path& out, std::filesystem::path& s
     }
     diags.error(mc::codes::kGeneratorInput, "无法创建临时生成目录", 0, 0);
     return false;
-}
-
-// 先备份旧产物，再把临时目录中的四份新产物移入目标目录；任何一步失败都恢复旧文件。
-bool replace_artifacts(const std::filesystem::path& staging, const std::filesystem::path& out,
-                       mc::DiagnosticSink& diags) {
-    const std::filesystem::path backup = staging / ".backup";
-    std::error_code error;
-    if (!std::filesystem::create_directory(backup, error) || error) {
-        diags.error(mc::codes::kGeneratorInput, "无法创建生成物备份目录", 0, 0);
-        return false;
-    }
-
-    std::vector<std::string> backed_up;
-    std::vector<std::string> moved_in;
-    const auto rollback = [&]() {
-        for (const std::string& name : moved_in) {
-            std::error_code ignored;
-            std::filesystem::remove(out / name, ignored);
-        }
-        for (auto it = backed_up.rbegin(); it != backed_up.rend(); ++it) {
-            std::error_code ignored;
-            std::filesystem::rename(backup / *it, out / *it, ignored);
-        }
-    };
-
-    for (const char* name : kArtifacts) {
-        const std::filesystem::path source = staging / name;
-        const std::filesystem::path target = out / name;
-        error.clear();
-        if (!std::filesystem::is_regular_file(source, error) || error) {
-            diags.error(mc::codes::kGeneratorInput, "缺少生成产物: " + source.u8string(), 0, 0);
-            rollback();
-            return false;
-        }
-        error.clear();
-        const bool exists = std::filesystem::exists(target, error);
-        if (error) {
-            diags.error(mc::codes::kGeneratorInput, "无法检查生成物: " + target.u8string(), 0, 0);
-            rollback();
-            return false;
-        }
-        if (!exists)
-            continue;
-        error.clear();
-        if (!std::filesystem::is_regular_file(target, error) || error) {
-            diags.error(mc::codes::kGeneratorInput, "生成物目标不是普通文件: " + target.u8string(), 0, 0);
-            rollback();
-            return false;
-        }
-        error.clear();
-        std::filesystem::rename(target, backup / name, error);
-        if (error) {
-            diags.error(mc::codes::kGeneratorInput, "无法备份旧生成物: " + target.u8string(), 0, 0);
-            rollback();
-            return false;
-        }
-        backed_up.emplace_back(name);
-    }
-
-    for (const char* name : kArtifacts) {
-        error.clear();
-        std::filesystem::rename(staging / name, out / name, error);
-        if (error) {
-            diags.error(mc::codes::kGeneratorInput, "替换生成物失败: " + (out / name).u8string(), 0, 0);
-            rollback();
-            return false;
-        }
-        moved_in.emplace_back(name);
-    }
-
-    remove_all_quiet(staging);
-    return true;
 }
 
 }  // namespace
@@ -222,12 +151,19 @@ int main(int argc, char** raw) {
             std::fprintf(stderr, "mc-gen: 生成失败\n");
             return 1;
         }
-        if (!replace_artifacts(staging, out, diags)) {
-            remove_all_quiet(staging);
+        const std::vector<std::string> artifacts(kArtifacts,
+                                                 kArtifacts + sizeof(kArtifacts) / sizeof(kArtifacts[0]));
+        const mc::CommitResult commit = mc::replace_artifacts(staging, out, artifacts, diags);
+        if (commit != mc::CommitResult::Committed) {
+            // 回滚不完整时 staging/.backup 保存着唯一的旧生成物副本，必须保留；
+            // 诊断已包含备份路径，供人工恢复后重试。
+            if (commit == mc::CommitResult::FailedRolledBack)
+                remove_all_quiet(staging);
             printDiags(diags);
             std::fprintf(stderr, "mc-gen: 生成失败\n");
             return 1;
         }
+        remove_all_quiet(staging);
         printDiags(diags);
         std::printf("mc-gen: 生成完成 → %s\n", outDir.c_str());
         return 0;
