@@ -6,40 +6,13 @@
 #include <string>
 #include <string_view>
 
+// 内建 0–27 保留名称/数值，自定义 token 从 28 起按 .lex 声明行列顺序追加（#23）。
+#include "gen/token_kinds.gen.h"
+
 namespace mc {
 
-// 对应 specs/mini-c.lex 的 token 集合：枚举用 CamelCase，规则名（IDENT/NUMBER 等）由 codegen 映射；
-// WS/COMMENT 为 skip，不进入枚举。
-enum class TokenKind {
-    KwInt,
-    KwIf,
-    KwElse,
-    KwWhile,
-    KwRead,
-    KwWrite,
-    Ident,
-    Number,
-    Assign,
-    Eq,
-    Ne,
-    Lt,
-    Le,
-    Gt,
-    Ge,
-    Plus,
-    Minus,
-    Star,
-    Slash,
-    Land,
-    Lor,
-    Lparen,
-    Rparen,
-    Lbrace,
-    Rbrace,
-    Semi,
-    Eof,
-    Error,
-};
+// TokenKind 由 gen/token_kinds.gen.h 提供；自定义枚举按编号生成安全名称（如 Custom28），
+// 原始声明名保存在生成的共享 token 表中。WS/COMMENT 为 skip，不进入枚举。
 
 struct Token {
     TokenKind kind = TokenKind::Eof;

@@ -45,10 +45,22 @@ void emit(std::ostream& out, const front::ParserTables& tables) {
 }
 }  // namespace
 
-bool generate(const std::string& grammarPath, const std::string& outDir, DiagnosticSink& diags) {
+bool generate_impl(const std::string& grammarPath, const std::string& outDir, const TokenTable* tokens,
+                   DiagnosticSink& diags) {
     const auto input = read_grammar_file(grammarPath, diags);
     if (!input)
         return false;
+    if (tokens != nullptr) {
+        for (const auto& symbol : input->symbols) {
+            if (!symbol.terminal)
+                continue;
+            if (!tokens->contains(symbol.name)) {
+                diags.error(codes::kGeneratorInput, "未在词法规则中声明的 token: " + symbol.name,
+                            symbol.location.line, symbol.location.column);
+                return false;
+            }
+        }
+    }
     const auto aug = augment(*input);
     const auto first = compute_first(aug.grammar);
     const auto lalr = merge_lalr(build_lr1(aug, first));
@@ -84,6 +96,15 @@ bool generate(const std::string& grammarPath, const std::string& outDir, Diagnos
         return false;
     }
     return true;
+}
+
+bool generate(const std::string& grammarPath, const std::string& outDir, DiagnosticSink& diags) {
+    return generate_impl(grammarPath, outDir, nullptr, diags);
+}
+
+bool generate(const std::string& grammarPath, const std::string& outDir, const TokenTable& tokens,
+              DiagnosticSink& diags) {
+    return generate_impl(grammarPath, outDir, &tokens, diags);
 }
 
 }  // namespace mc::parsegen

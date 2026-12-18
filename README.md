@@ -60,6 +60,8 @@ samples/demo.mc ──► token 流 → AST → 语义检查 → TAC（四元式
 
 词法自动机图与状态数已提供独立 C++ 导出接口，调用方式、DOT 编码、实测状态数与 Graphviz 产物见[自动机图说明](docs/lexgen-automata.md)。
 
+自定义 token 与关键字按 `.lex` 声明生成统一编号，`mc-gen` 一次生成 `gen/lexer.gen.cpp`、`gen/parser.gen.cpp`、`gen/token_kinds.gen.h`、`gen/token_table.gen.cpp`，成功后在临时目录备份旧文件并逐文件替换、失败回滚；回滚不完整时保留备份并报告路径。声明格式、编号与失败写出见[自定义 token 与关键字](docs/custom-tokens.md)。
+
 ```bash
 # 规则 → 分析器源码（生成的 .cpp 落到 gen/，随仓库提交并标注 generated）
 ./build/mc-gen specs/mini-c.lex specs/mini-c.y --out gen/
@@ -203,7 +205,7 @@ if (c) s;    -> If(kids=[c, s, nullptr])
 
 ### 6.2 解析器与 Token 映射
 
-`mc::parse(source, diags, arena)` 已接入生成的 LALR 表并构造 AST，成功后用 `mc::dump(*result.root)` 输出文本。动作、诊断及测试见[解析器说明](docs/parser.md)。文法列名通过 `grammar_name` 查询，显示使用 `to_string`，接口与完整映射见[Token 名称说明](docs/parser-token-mapping.md)。CLI 与图形显示见[运行说明](docs/cli.md)。
+`mc::parse(source, diags, arena)` 已接入生成的 LALR 表并构造 AST，成功后用 `mc::dump(*result.root)` 输出文本。动作、诊断及测试见[解析器说明](docs/parser.md)。文法列名通过 `grammar_name` 查询，显示使用 `to_string`，接口、完整映射与 #23 生成的共享 token 表见[Token 名称说明](docs/parser-token-mapping.md)；自定义 token/关键字的声明与编号见[自定义 token 与关键字](docs/custom-tokens.md)。CLI 与图形显示见[运行说明](docs/cli.md)。
 
 ### 6.3 TAC 解释执行
 
@@ -219,7 +221,7 @@ if (c) s;    -> If(kids=[c, s, nullptr])
 | `E2xxx` | 语义错误 | `E2001` 重复定义、`E2002` 使用未声明、`E2003` read 参数非标识符 |
 | `E3xxx` | 语法错误 | `E3001` 期望 token 不匹配、`E3002` 意外文件结束 |
 | `W2xxx` | 语义警告 | `W2001` 使用前未赋值、`W2002` 除零常量、`W2003` 未使用变量 |
-| `E9xxx` | 生成器输入错误（构建期工具，不是源码诊断） | `E9001` 规则/文法文件语法错或规则名未映射 |
+| `E9xxx` | 生成器输入错误（构建期工具，不是源码诊断） | `E9001` 规则/文法文件语法错、token 声明/冲突/保留名或未知 `.y` token |
 
 新增错误码要在 PR 里同时更新 `docs/error-codes.md`，并补一条 `tests/errors/` 并及时通知。
 

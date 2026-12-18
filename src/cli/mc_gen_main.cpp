@@ -1,17 +1,26 @@
 // mc-gen —— 生成器入口（A/B 线产物落地）：specs/ 规则 → gen/ 分析器源码。
 // 用法：mc-gen specs/mini-c.lex specs/mini-c.y --out gen
+#include <chrono>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <string>
+#include <system_error>
+#include <utility>
+#include <vector>
 
 #include "cli/args.h"
+#include "common/artifact_writer.h"
 #include "common/diagnostic.h"
+#include "common/token_table.h"
 #include "lexgen/lexgen.h"
 #include "parsegen/parsegen.h"
 
 namespace {
 
 constexpr const char* kVersion = "0.1.0-skeleton";
+constexpr const char* kArtifacts[] = {"lexer.gen.cpp", "parser.gen.cpp", "token_kinds.gen.h",
+                                      "token_table.gen.cpp"};
 
 void printUsage() {
     std::printf("mc-gen %s —— 由规则文件生成分析器源码\n\n"
@@ -30,6 +39,44 @@ void printDiags(const mc::DiagnosticSink& diags) {
     for (const mc::Diagnostic& d : diags.all()) {
         std::fprintf(stdout, "%s\n", d.format().c_str());
     }
+}
+
+void remove_all_quiet(const std::filesystem::path& path) {
+    std::error_code error;
+    std::filesystem::remove_all(path, error);
+}
+
+// 临时目录放在目标目录同级的父目录下，保证与目标文件在同一文件系统，提交可 rename。
+bool make_staging_dir(const std::filesystem::path& out, std::filesystem::path& staging,
+                      mc::DiagnosticSink& diags) {
+    std::error_code error;
+    if (!std::filesystem::exists(out, error) || error) {
+        diags.error(mc::codes::kGeneratorInput, "输出目录不存在: " + out.u8string(), 0, 0);
+        return false;
+    }
+    if (!std::filesystem::is_directory(out, error) || error) {
+        diags.error(mc::codes::kGeneratorInput, "输出路径不是目录: " + out.u8string(), 0, 0);
+        return false;
+    }
+    std::filesystem::path parent = out.parent_path();
+    if (parent.empty())
+        parent = ".";
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    for (int attempt = 0; attempt < 1000; ++attempt) {
+        const std::filesystem::path candidate =
+            parent / (".mc-gen-tmp-" + std::to_string(stamp) + "-" + std::to_string(attempt));
+        error.clear();
+        if (std::filesystem::create_directory(candidate, error)) {
+            staging = candidate;
+            return true;
+        }
+        if (error) {
+            diags.error(mc::codes::kGeneratorInput, "无法创建临时生成目录: " + candidate.u8string(), 0, 0);
+            return false;
+        }
+    }
+    diags.error(mc::codes::kGeneratorInput, "无法创建临时生成目录", 0, 0);
+    return false;
 }
 
 }  // namespace
@@ -86,17 +133,45 @@ int main(int argc, char** raw) {
 
     mc::DiagnosticSink diags;
     try {
-        const bool ok = mc::lexgen::generate(lexPath, outDir, diags) &&
-                        mc::parsegen::generate(grammarPath, outDir, diags);
-        printDiags(diags);
-        if (!ok || diags.hasErrors()) {
+        const std::filesystem::path out = std::filesystem::u8path(outDir);
+        std::filesystem::path staging;
+        if (!make_staging_dir(out, staging, diags)) {
+            printDiags(diags);
             std::fprintf(stderr, "mc-gen: 生成失败\n");
             return 1;
         }
+
+        mc::TokenTable tokens;
+        bool ok = mc::lexgen::generate(lexPath, staging.u8string(), tokens, diags);
+        if (ok && !diags.hasErrors())
+            ok = mc::parsegen::generate(grammarPath, staging.u8string(), tokens, diags);
+        if (!ok || diags.hasErrors()) {
+            remove_all_quiet(staging);
+            printDiags(diags);
+            std::fprintf(stderr, "mc-gen: 生成失败\n");
+            return 1;
+        }
+        const std::vector<std::string> artifacts(kArtifacts,
+                                                 kArtifacts + sizeof(kArtifacts) / sizeof(kArtifacts[0]));
+        const mc::CommitResult commit = mc::replace_artifacts(staging, out, artifacts, diags);
+        if (commit != mc::CommitResult::Committed) {
+            // 回滚不完整时 staging/.backup 保存着唯一的旧生成物副本，必须保留；
+            // 诊断已包含备份路径，供人工恢复后重试。
+            if (commit == mc::CommitResult::FailedRolledBack)
+                remove_all_quiet(staging);
+            printDiags(diags);
+            std::fprintf(stderr, "mc-gen: 生成失败\n");
+            return 1;
+        }
+        remove_all_quiet(staging);
+        printDiags(diags);
         std::printf("mc-gen: 生成完成 → %s\n", outDir.c_str());
         return 0;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "mc-gen: 生成异常 —— %s\n", e.what());
+        return 3;
+    } catch (...) {
+        std::fprintf(stderr, "mc-gen: 生成异常 —— 未知异常\n");
         return 3;
     }
 }

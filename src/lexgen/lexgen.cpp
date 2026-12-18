@@ -32,17 +32,40 @@ std::string_view trim(std::string_view text) {
     return trim_right(trim_left(text));
 }
 
-std::vector<std::string> split_words(std::string_view text) {
-    std::vector<std::string> words;
-    std::string_view rest = trim_left(text);
-    while (!rest.empty()) {
-        std::size_t i = 0;
-        while (i < rest.size() && rest[i] != ' ' && rest[i] != '\t')
+void collect_words(std::string_view raw, std::size_t start, int line_no, std::vector<std::string>& words,
+                   std::vector<SourceLocation>& locations) {
+    std::size_t i = start;
+    while (i < raw.size()) {
+        while (i < raw.size() && (raw[i] == ' ' || raw[i] == '\t'))
             ++i;
-        words.emplace_back(rest.substr(0, i));
-        rest = trim_left(rest.substr(i));
+        if (i >= raw.size())
+            break;
+        const std::size_t begin = i;
+        while (i < raw.size() && raw[i] != ' ' && raw[i] != '\t')
+            ++i;
+        words.emplace_back(raw.substr(begin, i - begin));
+        locations.push_back({line_no, static_cast<int>(begin) + 1});
     }
-    return words;
+}
+
+bool write_text_file(const std::filesystem::path& path, const std::string& text, DiagnosticSink& diags) {
+    const std::string display = path.u8string();
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    if (!output) {
+        diags.error(codes::kGeneratorInput, "无法写入生成文件: " + display, 0, 0);
+        return false;
+    }
+    output.write(text.data(), static_cast<std::streamsize>(text.size()));
+    if (!output.good()) {
+        diags.error(codes::kGeneratorInput, "写出生成文件失败: " + display, 0, 0);
+        return false;
+    }
+    output.close();
+    if (!output) {
+        diags.error(codes::kGeneratorInput, "写出生成文件失败: " + display, 0, 0);
+        return false;
+    }
+    return true;
 }
 
 }  // namespace
@@ -53,22 +76,22 @@ bool parse_spec(std::string_view text, LexSpec& spec, DiagnosticSink& diags) {
     while (pos < text.size()) {
         ++line_no;
         const std::size_t eol = text.find('\n', pos);
-        const std::string_view raw =
-            eol == std::string_view::npos ? text.substr(pos) : text.substr(pos, eol - pos);
+        std::string_view raw = eol == std::string_view::npos ? text.substr(pos) : text.substr(pos, eol - pos);
         pos = eol == std::string_view::npos ? text.size() : eol + 1;
+        if (!raw.empty() && raw.back() == '\r')
+            raw.remove_suffix(1);
 
-        const std::string_view line = trim(raw);
-        if (line.empty() || line[0] == '#')
+        const std::size_t first = raw.find_first_not_of(" \t");
+        if (first == std::string_view::npos || raw[first] == '#')
             continue;
+        const std::string_view line = raw.substr(first);
 
         if (line.substr(0, 8) == "%keyword") {
-            for (const std::string& word : split_words(line.substr(8)))
-                spec.keywords.push_back(word);
+            collect_words(raw, first + 8, line_no, spec.keywords, spec.keywordLocations);
             continue;
         }
         if (line.substr(0, 5) == "%skip") {
-            for (const std::string& word : split_words(line.substr(5)))
-                spec.skips.push_back(word);
+            collect_words(raw, first + 5, line_no, spec.skips, spec.skipLocations);
             continue;
         }
 
@@ -81,6 +104,7 @@ bool parse_spec(std::string_view text, LexSpec& spec, DiagnosticSink& diags) {
         rule.token = std::string(line.substr(0, split));
         rule.pattern = std::string(trim(line.substr(split)));
         rule.line = line_no;
+        rule.column = static_cast<int>(first) + 1;
         if (rule.pattern.empty()) {
             diags.error(codes::kGeneratorInput, "规则 " + rule.token + " 的正规式为空", line_no, 0);
             return false;
@@ -108,6 +132,9 @@ bool compile_spec(const std::string& spec_path, DiagnosticSink& diags, CompiledL
         diags.error(codes::kGeneratorInput, "规则文件里没有任何规则: " + spec_path, 0, 0);
         return false;
     }
+    TokenTable tokens;
+    if (!build_token_table(spec, tokens, diags))
+        return false;
 
     std::vector<std::unique_ptr<ReNode>> regexes;
     regexes.reserve(spec.rules.size());
@@ -119,6 +146,7 @@ bool compile_spec(const std::string& spec_path, DiagnosticSink& diags, CompiledL
     }
 
     out.spec = std::move(spec);
+    out.tokens = std::move(tokens);
     out.nfa = build_nfa(regexes);
     out.dfa = subset_construct(out.nfa);
     out.minDfa = minimize(out.dfa);
@@ -126,28 +154,30 @@ bool compile_spec(const std::string& spec_path, DiagnosticSink& diags, CompiledL
 }
 
 bool generate(const std::string& spec_path, const std::string& out_dir, DiagnosticSink& diags) {
+    TokenTable tokens;
+    return generate(spec_path, out_dir, tokens, diags);
+}
+
+bool generate(const std::string& spec_path, const std::string& out_dir, TokenTable& tokens,
+              DiagnosticSink& diags) {
     CompiledLex compiled;
     if (!compile_spec(spec_path, diags, compiled))
         return false;
 
-    std::string code;
-    if (!emit_scanner(compiled.spec, compiled.minDfa, code, diags))
+    std::string lexer_code;
+    if (!emit_scanner(compiled.spec, compiled.tokens, compiled.minDfa, lexer_code, diags))
         return false;
+    const std::string kinds_code = emit_token_kinds(compiled.tokens);
+    const std::string table_code = emit_token_table(compiled.tokens);
 
-    std::filesystem::path out_path = std::filesystem::u8path(out_dir);
-    out_path /= "lexer.gen.cpp";
-    const std::string out_display = out_path.u8string();
-
-    std::ofstream output(out_path, std::ios::binary | std::ios::trunc);
-    if (!output) {
-        diags.error(codes::kGeneratorInput, "无法写入生成文件: " + out_display, 0, 0);
+    const std::filesystem::path out_path = std::filesystem::u8path(out_dir);
+    if (!write_text_file(out_path / "lexer.gen.cpp", lexer_code, diags))
         return false;
-    }
-    output.write(code.data(), static_cast<std::streamsize>(code.size()));
-    if (!output.good()) {
-        diags.error(codes::kGeneratorInput, "写出生成文件失败: " + out_display, 0, 0);
+    if (!write_text_file(out_path / "token_kinds.gen.h", kinds_code, diags))
         return false;
-    }
+    if (!write_text_file(out_path / "token_table.gen.cpp", table_code, diags))
+        return false;
+    tokens = compiled.tokens;
     return true;
 }
 

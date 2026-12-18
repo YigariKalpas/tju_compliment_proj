@@ -35,7 +35,8 @@ $sources = @(
     (Join-Path $PSScriptRoot 'runner.cpp'),
     (Join-Path $src 'front\scanner.cpp'),
     (Join-Path $src 'front\token.cpp'),
-    (Join-Path $src 'common\diagnostic.cpp')
+    (Join-Path $src 'common\diagnostic.cpp'),
+    (Join-Path $root 'gen\token_table.gen.cpp')
 )
 
 New-Item -ItemType Directory -Force -Path $workRoot | Out-Null
@@ -67,7 +68,7 @@ foreach ($case in $cases) {
     $ErrorActionPreference = $oldPref
     $table = Join-Path $work 'lexer.gen.cpp'
     if (($genExit -ne 0) -and ($genExit -ne 3)) {
-        Write-Host ("[FAIL] " + $name + ": mc-gen exited " + $genExit + " (expected 0 or placeholder 3)")
+        Write-Host ("[FAIL] " + $name + ": mc-gen exited " + $genExit + " (expected 0)")
         Get-Content $genLog -Encoding utf8 | ForEach-Object { Write-Host ("    " + $_) }
         $failed++
         continue
@@ -81,7 +82,7 @@ foreach ($case in $cases) {
 
     $exe = Join-Path $work 'runner.exe'
     $runnerSources = $sources + @($table)
-    & $Cxx -std=c++17 -Wall -Wextra -Wpedantic -I $src @runnerSources -o $exe
+    & $Cxx -std=c++17 -Wall -Wextra -Wpedantic -I $src -I $root @runnerSources -o $exe
     if ($LASTEXITCODE -ne 0) {
         Write-Host ("[FAIL] " + $name + ": compile failed")
         $failed++

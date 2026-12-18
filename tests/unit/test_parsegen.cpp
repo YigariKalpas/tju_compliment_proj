@@ -155,6 +155,45 @@ TEST(parsegen_generated_table_matches_spec_and_accepts_demo) {
     CHECK_EQ(branches.at(1), 14u);
 }
 
+TEST(parsegen_table_overload_rejects_tokens_not_declared_in_lex) {
+    const auto dir = fs::u8path(MC_BUILD_DIR) / "table_validation";
+    fs::create_directories(dir);
+    mc::DiagnosticSink diags;
+    mc::lexgen::LexSpec spec;
+    CHECK(mc::lexgen::parse_spec("%keyword int\nIDENT [a-z]+\n", spec, diags));
+    mc::TokenTable tokens;
+    CHECK(mc::lexgen::build_token_table(spec, tokens, diags));
+    CHECK(!diags.hasErrors());
+
+    const auto bad_grammar = dir / "bad.y";
+    {
+        std::ofstream out(bad_grammar, std::ios::binary);
+        out << "%start S\n%token IDENT NOPE\nS : IDENT ;\n";
+    }
+    const auto output_path = dir / "parser.gen.cpp";
+    {
+        std::ofstream out(output_path, std::ios::binary);
+        out << "old parser";
+    }
+    mc::DiagnosticSink bad_diags;
+    CHECK(!generate(bad_grammar.u8string(), dir.u8string(), tokens, bad_diags));
+    CHECK(bad_diags.hasErrors());
+    CHECK_EQ(bad_diags.all().front().code, std::string("E9001"));
+    CHECK_EQ(bad_diags.all().front().line, 2);
+    CHECK_EQ(bad_diags.all().front().column, 14);
+    CHECK_EQ(contents(output_path), std::string("old parser"));
+
+    const auto good_grammar = dir / "good.y";
+    {
+        std::ofstream out(good_grammar, std::ios::binary);
+        out << "%start S\n%token IDENT\nS : IDENT ;\n";
+    }
+    mc::DiagnosticSink good_diags;
+    CHECK(generate(good_grammar.u8string(), dir.u8string(), tokens, good_diags));
+    CHECK(!good_diags.hasErrors());
+    CHECK(contents(output_path).find("parser_tables") != std::string::npos);
+}
+
 TEST(parsegen_conflicts_preserve_existing_output_and_fail_without_diagnostic_space) {
     const auto dir = fs::u8path(MC_BUILD_DIR) / "conflict_test";
     fs::create_directories(dir);
