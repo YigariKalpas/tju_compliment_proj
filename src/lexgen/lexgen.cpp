@@ -60,6 +60,11 @@ bool write_text_file(const std::filesystem::path& path, const std::string& text,
         diags.error(codes::kGeneratorInput, "写出生成文件失败: " + display, 0, 0);
         return false;
     }
+    output.close();
+    if (!output) {
+        diags.error(codes::kGeneratorInput, "写出生成文件失败: " + display, 0, 0);
+        return false;
+    }
     return true;
 }
 
