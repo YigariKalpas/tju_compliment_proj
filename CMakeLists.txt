@@ -226,3 +226,27 @@ if(Python3_Interpreter_FOUND)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/mc_gen.py" $<TARGET_FILE:mc-gen>
         "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
+
+# 可选教学对照工具，使用独立实现解释 FIRST / LR / LALR。
+# 默认关闭，正式 mc / mc-gen 继续使用 src/parsegen 中的实现。
+option(MC_BUILD_LEARNING_TOOLS "构建教学对照程序与输入实验" OFF)
+if(MC_BUILD_LEARNING_TOOLS)
+    add_executable(lr-reference tools/learning/lr_reference.cpp)
+    target_link_libraries(lr-reference PRIVATE mc_parsegen)
+    mc_set_warnings(lr-reference)
+    if(MINGW)
+        target_link_options(lr-reference PRIVATE -municode)
+    endif()
+
+    add_executable(scan-tokens tools/learning/scan_tokens.cpp)
+    target_link_libraries(scan-tokens PRIVATE mc_front)
+    mc_set_warnings(scan-tokens)
+
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME learning_stages COMMAND "${Python3_EXECUTABLE}" -X utf8
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/lr/check.py" $<TARGET_FILE:lr-reference>)
+        add_test(NAME learning_inputs COMMAND "${Python3_EXECUTABLE}" -X utf8
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/learning/check.py"
+            --reference $<TARGET_FILE:lr-reference> --scanner $<TARGET_FILE:scan-tokens>)
+    endif()
+endif()
