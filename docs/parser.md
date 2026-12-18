@@ -65,14 +65,14 @@ if (diags.hasErrors()) return;
 // D 的入口显示 astText、绘图和执行 TAC。
 ```
 
-公共映射见 [Token 名称说明](parser-token-mapping.md)。Token、AST、TAC 结构及旧调用签名兼容。#18 负责 CLI 与 Graphviz 接入，#17 负责控制流 TAC 的实际解释执行。
+公共映射见 [Token 名称说明](parser-token-mapping.md)。Token、AST、TAC 结构及旧调用签名兼容。#18 负责 CLI 与 Graphviz 接入。#17 的比较与控制流解释器已通过 PR #44 合入 develop，本分支同步后可直接执行相关 TAC。
 
 ## 验证范围
 
 test_parser.cpp 覆盖空程序、语句顺序、可选槽位、AST 文本、全部关系运算、优先级、左结合、括号、最近 else、CRLF/tab、词法与语法错误、零容量诊断、数字原文、重复调用及长语句序列。
 
-真实源码 int x; read(x); x=x*2+1; write(x); 经 parse → check → lower → interpret，输入 3 输出 7。samples/demo.mc 已接通解析、语义与控制流 TAC。demo 的循环执行待 #17 联调。实际命令与完整回归结果随 PR 记录。
+真实源码 int x; read(x); x=x*2+1; write(x); 经 parse → check → lower → interpret，输入 3 输出 7。samples/demo.mc 已接通解析、语义与控制流 TAC，循环执行由 #18 的 CLI 联调验证。实际命令与完整回归结果随 PR 记录。
 
 规则变化回归由 CTest 的 parser_rule_eq、parser_rule_swap 自动执行。构建时用实际 mc-gen 重新生成两套独立词法表，各自链接真实 Scanner、解析器、语义检查和 TAC。实验 05 的 write(1=1); 必须得到 Binary == 及 t1 = 1 == 1、write t1；交换 PLUS/MINUS 后 write(7-2); 必须得到 Binary + 并实际执行输出 9，write(+2); 必须得到 Unary - 并输出 -2。测试同时检查原始 lexeme 和规范 format，正式 specs/ 与 gen/ 保持原样。
 
-develop 的顺序解释器尚不支持比较运算，因此 parser_rule_eq 的常规 CTest 核对到比较 TAC。与 #17 的比较解释器联调时可运行 parser-rule-eq eq-execute，验证输出 1。PR 中另记隔离联调所用提交与结果，#17 合入后可将此模式纳入常规 CTest。
+PR #44 合入前，parser_rule_eq 的常规 CTest 仅核对到比较 TAC，实际执行在隔离环境中验证。同步含 #44 的 develop 后，该 CTest 已同时验证实际输出 1，仍保留 eq-execute 命令别名。

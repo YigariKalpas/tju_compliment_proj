@@ -11,7 +11,7 @@
 
 namespace {
 bool run(const std::string& source, mc::TokenKind kind, const std::string& spelling,
-         const std::string& operation, const std::string& expected, bool execute = true) {
+         const std::string& operation, const std::string& expected) {
     mc::DiagnosticSink diags;
     auto scanner = mc::make_scanner(source, diags);
     bool saw_operator = false;
@@ -53,11 +53,6 @@ bool run(const std::string& source, mc::TokenKind kind, const std::string& spell
         std::cerr << "equality TAC mismatch: " << mc::format(tac);
         return false;
     }
-    if (!execute) {
-        // develop's sequential interpreter does not implement comparisons yet (#17).
-        std::cout << source << " -> Binary == -> " << mc::format(tac);
-        return true;
-    }
     std::istringstream input;
     std::ostringstream output;
     if (mc::interpret(tac, input, output) != 0 || output.str() != expected) {
@@ -74,9 +69,7 @@ int main(int argc, char** argv) {
     if (argc != 2)
         return 2;
     const std::string mode = argv[1];
-    if (mode == "eq")
-        return run("write(1=1);", mc::TokenKind::Eq, "=", "==", "1\n", false) ? 0 : 1;
-    if (mode == "eq-execute")
+    if (mode == "eq" || mode == "eq-execute")
         return run("write(1=1);", mc::TokenKind::Eq, "=", "==", "1\n") ? 0 : 1;
     if (mode == "swap") {
         const bool binary = run("write(7-2);", mc::TokenKind::Plus, "-", "+", "9\n");
