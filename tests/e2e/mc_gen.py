@@ -80,7 +80,7 @@ def main():
 
         bad_regex = work / "bad.lex"
         bad_regex.write_text("IDENT [A-Za-z\n", encoding="utf-8")
-        result = run(mcgen, bad_regex, source / "specs/mini-c.y", "--out", old)
+        result = run(mcgen, bad_regex, good_y, "--out", old)
         expect(result.returncode == 1, f"lex 正则错误应退出 1，实际 {result.returncode}", result)
         expect(b"E9001" in result.stdout + result.stderr, "lex 正则错误缺少 E9001 诊断", result)
         assert_sentinels(old)
