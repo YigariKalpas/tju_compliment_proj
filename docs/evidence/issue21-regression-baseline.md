@@ -1,68 +1,82 @@
-# A 线回归基线（#21 早期记录）
+# A 线回归与冻结记录（#21 收口候选）
 
-> 状态：开发期间的**早期基线**，不是 #21 最终验收记录。#21 的完成依赖 #20 联合验收；本文件先记录当前 `develop` 上已经可复验的结果、用例清单和缺口，核心功能全部合入后再补齐端到端、CLI/页面与冻结版本记录。
+> 状态：2026-12-19 收口候选记录，快照为 `develop 1c03cc4`（PR #48 合入后）。
+> 这不是 #21 的最终关闭记录：PR #50（#19 页面修复）与 PR #49（#41 测试）仍未合入；
+> PR #50 合入后 `develop` 会再次前进，需要按同一口径重跑全量回归、更新冻结提交后再收口 #20/#21。
+> 早期基线 `a5221c1` 的 84 用例记录见 #21 历史评论，本文件已升级为当前收口候选证据。
 
 ## 1. 快照与环境
 
-- 快照提交：`develop a5221c1`（PR #36 合入后；`git log --oneline -1`）。
-- 本记录不包含仍在评审的 A 线 PR：#6（`test/lexgen-golden`，黄金 token/规则实验）与 #12（`feat/lexgen-automata-graphs`，自动机图）待合并后再纳入最终基线。
-- 环境：Windows，g++ 16.2.0（MSYS2 ucrt64），CMake 4.5.1，生成器 MinGW Makefiles，CMake 选项 `-DMC_WERROR=ON`。
+- 快照提交：`develop 1c03cc4dd15a0f2f8e0e851b20c5888749e74cb4`（PR #48 合并提交）。
+- 该提交已包含 #43/#45/#46/#47/#48；`web/` 已作为正式交付物进入 `develop`。
+- 仍在评审/未合入：PR #49（#41 测试补充，head `e1818d7`）、PR #50（#19 页面修复，head `1a636d4`）。
+- 环境：Windows、MinGW g++ 16.2.0、CMake 4.5.1、Graphviz 16.1.2、`-G "MinGW Makefiles" -DMC_WERROR=ON`。
 
-## 2. 实际执行的命令与结果（2026-12-15）
+## 2. 本次实际执行的验证
+
+### 2.1 默认构建与测试（`build/issue21-1c03cc4`）
 
 ```powershell
-cmake -G "MinGW Makefiles" -S . -B build -DMC_WERROR=ON   # exit 0
-cmake --build build -j 4                                   # exit 0，零告警
-.\build\mc_tests.exe                                      # 84 个用例，0 失败
-ctest --test-dir build --output-on-failure                 # 1/1 通过（unit）
-.\build\mc.exe --selftest                                 # 7 项检查，0 失败
+cmake -S . -B build/issue21-1c03cc4 -G "MinGW Makefiles" -DMC_WERROR=ON
+cmake --build build/issue21-1c03cc4 -j 4
+.\build\issue21-1c03cc4\mc_tests.exe
+ctest --test-dir build/issue21-1c03cc4 --output-on-failure
+.\build\issue21-1c03cc4\mc.exe --selftest
 ```
 
-## 3. 用例清单（当前 develop）
+- 配置/构建退出 0、零告警。
+- `mc_tests`：**136/136**，0 失败。
+- CTest：**10/10**，无跳过：`unit`、`cli_smoke`、`cli_pipeline`、`cli_errors`、`cli_svg`、`lr_stages`、`parser_rule_eq`、`parser_rule_swap`、`custom_tokens`、`mc_gen_e2e`。
+- `mc --selftest`：**7/7**。
+- `cli_svg` 实际运行并使用 Graphviz，未跳过。
 
-| 文件 | 用例数 | 代表覆盖 |
-|---|---:|---|
-| `tests/unit/test_bitset.cpp` | 7 | 位集增删查、并交、越界、十六进制稳定 |
-| `tests/unit/test_diagnostic.cpp` | 5 | 诊断计数/格式化/上限/清空 |
-| `tests/unit/test_token.cpp` | 4 | Token 文本格式、词素保留、关键字查询 |
-| `tests/unit/test_ast.cpp` + `test_ast_arena.cpp` | 4 + 2 | AST 子节点形状与 arena 生命周期 |
-| `tests/unit/test_scanner.cpp` | 10 | 基本 token/位置、最长匹配、skip/注释、关键字改判、非法字符/非 ASCII、数字溢出、Eof 重复、dump 去重 |
-| `tests/unit/test_lexgen.cpp` | 5 | 生成物一致性、坏规格、CRLF/混合换行、UTF-8 中文路径 |
-| `tests/unit/test_grammar.cpp` | 13 | mini-c.y 26 终结符/17 非终结符/41 产生式、epsilon、前向引用、错误 E9001 位置、CRLF/BOM、中文路径 |
-| `tests/unit/test_sema.cpp` | 6 | 合法程序、重定义/未声明/read 非标识符、`E2001`–`E2003`、警告不阻断 TAC、常量溢出 |
-| `tests/unit/test_quad_format.cpp` | 3 | 四元式/程序文本格式 |
-| `tests/unit/test_tac_lower.cpp` | 10 | 顺序语句、表达式、if/else、while、短路逻辑、非法 AST、临时量命名空间 |
-| `tests/unit/test_interp.cpp` | 10 | 手写与 AST 联调、read/write、除法向零截断、int 边界、运行时错误、多次调用隔离、输出失败 |
-| `tests/unit/test_dot.cpp` | 3 | DOT 语法、中文字体/转义、空标签省略 |
-| `tests/unit/test_skeleton.cpp` | 2 | 骨架自检 |
-| **合计** | **84** | `mc_tests.exe` 实测 0 失败 |
+### 2.2 教学工具构建（`build/issue21-1c03cc4-learning`）
 
-另有 `tools/ci.ps1` 等本地脚本；本记录只列出本次实际执行过的命令与结果。
+```powershell
+cmake -S . -B build/issue21-1c03cc4-learning -G "MinGW Makefiles" -DMC_WERROR=ON -DMC_BUILD_LEARNING_TOOLS=ON
+cmake --build build/issue21-1c03cc4-learning -j 4
+ctest --test-dir build/issue21-1c03cc4-learning --output-on-failure
+```
 
-## 4. 当前已覆盖的边界、错误与联调点
+- 配置/构建退出 0、零告警。
+- CTest：**12/12**，增加 `learning_stages`、`learning_inputs`，无跳过。
 
-- 词法：`<=`/`<`、`==`/`=`、`intx` 等最长匹配与关键字前缀；注释/空白 skip；`E1001`/`E1004`/`W1003`；生成物与仓库表逐字节一致；中文路径。
-- 文法：`specs/mini-c.y` 实际读入；裸空候选式、`/* empty */`、多行标记、tab/BOM/CR-only 定位、`E9001`；未闭合块注释文案。
-- 语义/TAC：`E2001`–`E2003` 诊断与继续检查；`x = x * 2 + 1; write(x);` 经 `lower` + `interpret` 输入 3 输出 7；短路求值不计算右操作数（含除零分支）；控制流 TAC 与回填。
-- 解释执行：整数加减乘除/负号/边界；`read` 非法输入、除法/溢出/非法四元式等运行时错误返回非零并定位；每次调用状态隔离。
+### 2.3 生成器与规则实验
 
-## 5. 尚未覆盖 / 未合入（阻止最终验收）
+- `mc-gen specs/mini-c.lex specs/mini-c.y --out <临时目录>` 退出 0；四份生成物与仓库 `gen/` 逐字节一致：
+  - `lexer.gen.cpp`：`38D00E0593AB5834`
+  - `parser.gen.cpp`：`000C71D969DD4799`
+  - `token_kinds.gen.h`：`8D08B98E1B69213B`
+  - `token_table.gen.cpp`：`53E281BBF153265A`
+- `experiments/lexgen/run.ps1 -McGen build\issue21-1c03cc4\mc-gen.exe`：**6/6** 通过。
+- `parser_rule_eq` 输出 `1`；`parser_rule_swap` 输出 `9` 和 `-2`（CTest 已执行）。
 
-| 能力 | 当前状态 | 后续任务 |
-|---|---|---|
-| LALR/FIRST/项集分析表 | 未实现（parsegen 仍为占位） | #13（B，进行中） |
-| 表驱动解析与 AST 构造 | 未实现 | #14（B） |
-| 跳转/条件 TAC 解释执行 | 未合入（仅顺序解释已合入） | #17（D） |
-| CLI 串联与 AST SVG | `mc` 仍只有 `--version/--selftest/--help` | #18（D） |
-| 本地演示页与生成器详情 | 未开始 | #19（D，依赖 #12/#18） |
-| 黄金 token 与规则变化实验 | PR #35 待评审合并 | #6（A，待评审） |
-| 自动机图与状态数 | PR #37 待评审合并 | #12（A，待评审） |
-| 全模块联合验收 | 未开始 | #20（D） |
-| 最终冻结/完整回归记录 | 未开始 | #21（本任务） |
+### 2.4 #23 自定义 token 与关键字
 
-## 6. 下一步（#21 最终验收前必须补齐）
+- CTest `custom_tokens` 通过；直接运行 `build/issue21-1c03cc4/custom-tokens.exe` 输出：
+  `custom token/keyword generation, scanning and small grammar accepted`。
+- 当前快照包含 PR #47（合并提交 `4ea0227`）的共享 token 表、`PERCENT`/`times` 生成、扫描、`format` 和小文法识别实现；
+  本次复验未改动其源码。
+- 结论：#23 在当前快照上功能无新增缺口；其验收关闭仍按 Issue 约定等待 #20 完成。
 
-1. 等 #6、#12 评审合并后，把黄金 token、规则实验脚本、自动机状态数/图纳入基线。
-2. 等 B 的 #13/#14 与 D 的 #17/#18/#19 合入后，补 parser 解析、AST、CLI、页面与错误端到端用例，并实际运行 `specs/mini-c.lex/.y` → 生成物 → demo 程序。
-3. 在冻结提交上重新执行完整构建、CTest、自检、生成物再现性检查和 CI，记录实际命令与结果；重大问题关联修复 Issue。
-4. 本文件届时升级为 #21 完成记录，早于冻结的结果不冒充最终验收。
+### 2.5 页面回归（当前 `develop` 的 PR #48 页面）
+
+- 使用 `build/issue21-1c03cc4/mc.exe` 启动 `web/server.py`（显式 `--dot`）后执行
+  `python3 -B -X utf8 web/smoke_test.py http://127.0.0.1:18766`：**82 项通过、0 失败**。
+- 该轮覆盖 PR #48 基础页；PR #50 的界面修复、`web_smoke` CTest 和用户界面评审支持已记录在 #19/#20。
+  PR #50 合入后需以新的 `develop` 页面重新执行最终烟测（CTest `web_smoke` 90 项口径）。
+
+## 3. 当前收口阻塞与可做事项
+
+| 事项 | 当前进度 | 是否阻塞 #21 | 下一步 |
+|---|---|---|---|
+| #19 页面 / PR #50 | 用户界面评审通过、无需修改；PR #48 已合入 `1c03cc4`；PR #50 仍待评审合入 | 是（页面最终版本与提交会变化） | 评审并合入 PR #50；随后重新冻结并复验页面 |
+| #41 / PR #49 | 已按 D 评审修正词法正则用例并推送 `e1818d7`，CI 5/5 通过 | 间接（测试最终集合与 #41 收口） | D 复审并合入；`docs/lalr.md` 旧说明仍由 #41 另行同步 |
+| #20 联合验收 | 核心流水线与规则实验前置实测已通过；页面正式代码已入 `develop`，等待 PR #50 与最终冻结 | 是（#21 的验收依赖） | PR #50 合入后按验收清单完成最终记录并关闭 #20 |
+| #23 自定义 token | 实现已合并，当前快照复验通过；按增强约定待 #20 后验收 | 否（增强项） | #20 关闭后更新验收记录并关闭 |
+
+## 4. 收口顺序
+
+1. 评审并合入 PR #49（#41）与 PR #50（#19）；确认 `docs/lalr.md` 旧限制说明完成同步。
+2. 以新的 `develop` 提交为冻结候选，重新执行：干净构建（默认与教学工具）、`mc_tests`、CTest、自检、生成物再现、规则实验、页面 `web_smoke`。
+3. 更新本记录中的冻结提交、命令和结果，并在 #21 发布最终回归记录；确认 #20 验收后关闭 #20、#23、#21，并同步 #11。
