@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""#23 mc-gen 写出/失败回滚端到端验证。"""
+"""#23/#41 mc-gen 写出/失败回滚端到端验证。"""
 import subprocess
 import sys
 import tempfile
@@ -78,6 +78,41 @@ def main():
         assert_sentinels(old)
         assert_no_staging(work)
 
+        bad_regex = work / "bad.lex"
+        bad_regex.write_text("IDENT [A-Za-z\n", encoding="utf-8")
+        result = run(mcgen, bad_regex, source / "specs/mini-c.y", "--out", old)
+        expect(result.returncode == 1, f"lex 正则错误应退出 1，实际 {result.returncode}", result)
+        expect(b"E9001" in result.stdout + result.stderr, "lex 正则错误缺少 E9001 诊断", result)
+        assert_sentinels(old)
+        assert_no_staging(work)
+
+        bad_grammar = work / "bad_grammar.y"
+        bad_grammar.write_text("%start S\n%token IDENT\nS : IDENT\n", encoding="utf-8")
+        result = run(mcgen, source / "specs/mini-c.lex", bad_grammar, "--out", old)
+        expect(result.returncode == 1, f"文法读取错误应退出 1，实际 {result.returncode}", result)
+        expect(b"E9001" in result.stdout + result.stderr, "文法读取错误缺少 E9001 诊断", result)
+        assert_sentinels(old)
+        assert_no_staging(work)
+
+        conflict_lex = work / "conflict.lex"
+        conflict_lex.write_text("%skip WS\nid [a-z]+\nPLUS \\+\nWS [ \\t\\r\\n]+\n", encoding="utf-8")
+        result = run(mcgen, conflict_lex, source / "tests/fixtures/lr/shift-conflict.y", "--out", old)
+        expect(result.returncode == 1, f"分析表冲突应退出 1，实际 {result.returncode}", result)
+        expect(b"E9001" in result.stdout + result.stderr, "分析表冲突缺少 E9001 诊断", result)
+        expect("冲突".encode("utf-8") in result.stdout + result.stderr, "分析表冲突缺少冲突说明", result)
+        assert_sentinels(old)
+        assert_no_staging(work)
+
+        replacement = work / "replacement"
+        replacement.mkdir()
+        write_sentinels(replacement)
+        result = run(mcgen, source / "specs/mini-c.lex", source / "specs/mini-c.y", "--out", replacement)
+        expect(result.returncode == 0, f"替换旧生成物失败，退出 {result.returncode}", result)
+        for name in ARTIFACTS:
+            expect((replacement / name).read_bytes() == (source / "gen" / name).read_bytes(),
+                   f"成功替换后与仓库不一致: {name}", result)
+        assert_no_staging(work)
+
         # 目标文件是目录时应拒绝替换且不破坏其余旧生成物。
         target_dir = work / "target-dir"
         target_dir.mkdir()
@@ -92,7 +127,7 @@ def main():
         expect((target_dir / "token_table.gen.cpp").is_dir(), "目标目录被替换", result)
         assert_no_staging(work)
 
-    print("mc-gen generated artifacts and failure atomicity passed")
+    print("mc-gen generated artifacts, failure guards and rollback checks passed")
     return 0
 
 
