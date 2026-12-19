@@ -4,7 +4,7 @@
 启动示例：
   python3 web/server.py --port 18765 --mc build/mc.exe
 
-服务只监听 127.0.0.1，调用真实 mc / lr-debug / dot，并读写仓库已有样例与规则实验产物。
+服务只监听 127.0.0.1，调用真实 mc / lr-debug / dot，并读取仓库已有样例与规则实验产物。
 每次运行使用独立临时目录，编译产物不回写仓库。
 """
 from __future__ import annotations
@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -52,7 +53,7 @@ class Config:
     mc = Path("build/mc.exe")
     dot_path: str | None = None
     timeout = 15
-    repo = REPO
+    output_limit = 256 * 1024
 
 
 def resolve_mc(explicit: str) -> Path:
@@ -73,9 +74,13 @@ def resolve_mc(explicit: str) -> Path:
 
 
 def resolve_dot(explicit: str) -> str | None:
-    if explicit:
-        return explicit
-    return shutil.which("dot")
+    if not explicit:
+        return shutil.which("dot")
+    path = Path(explicit).expanduser().absolute()
+    expected = "dot.exe" if os.name == "nt" else "dot"
+    if path.name.lower() != expected or not path.is_file() or not os.access(path, os.X_OK):
+        raise ValueError(f"请指定可执行的 Graphviz {expected} 文件: {path}")
+    return str(path)
 
 
 def resolve_lr_debug(mc: Path) -> Path | None:
@@ -91,46 +96,52 @@ def resolve_lr_debug(mc: Path) -> Path | None:
     return None
 
 
-def run_command(args: list[str], timeout: int | None = None) -> dict[str, Any]:
+def run_command(args: list[str]) -> dict[str, Any]:
+    env = os.environ.copy()
+    if Config.dot_path:
+        # mc --ast-svg 按名字查找 dot，须与生成器详情使用同一个 Graphviz。
+        env["PATH"] = str(Path(Config.dot_path).parent) + os.pathsep + env.get("PATH", "")
     try:
-        proc = subprocess.run(
-            args,
-            cwd=str(REPO),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=timeout or Config.timeout,
-        )
-        return {
-            "exitCode": proc.returncode,
-            "stdout": proc.stdout.decode("utf-8", errors="replace"),
-            "stderr": proc.stderr.decode("utf-8", errors="replace"),
-            "timedOut": False,
-        }
-    except FileNotFoundError as exc:
-        return {
-            "exitCode": None,
-            "stdout": "",
-            "stderr": f"无法启动程序: {exc}",
-            "timedOut": False,
-            "startupError": True,
-        }
-    except PermissionError as exc:
-        return {
-            "exitCode": None,
-            "stdout": "",
-            "stderr": f"无权限执行程序: {exc}",
-            "timedOut": False,
-            "startupError": True,
-        }
-    except subprocess.TimeoutExpired as exc:
-        out = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-        err = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
-        return {
-            "exitCode": None,
-            "stdout": out,
-            "stderr": err + f"\n[页面] 运行超时（>{timeout or Config.timeout} 秒），已终止子进程",
-            "timedOut": True,
-        }
+        proc = subprocess.Popen(args, cwd=REPO, env=env, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError as exc:
+        return dict(exitCode=None, stdout="", stderr=f"无法启动程序: {exc}",
+                    timedOut=False, outputLimited=False, startupError=True)
+
+    # 无限循环中的 write 可能在超时前产生大量文本。两个流分别排空并限制内存。
+    streams = {}
+
+    def collect(name, pipe):
+        with pipe:
+            chunk = pipe.read(Config.output_limit + 1)
+        streams[name] = chunk
+        if len(chunk) > Config.output_limit:
+            proc.kill()
+
+    with proc:
+        workers = [threading.Thread(target=collect, args=(name, pipe))
+                   for name, pipe in (("stdout", proc.stdout), ("stderr", proc.stderr))]
+        for worker in workers:
+            worker.start()
+        timed_out = False
+        try:
+            proc.wait(timeout=Config.timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            proc.kill()
+            proc.wait()
+        for worker in workers:
+            worker.join()
+
+    limited = any(len(stream) > Config.output_limit for stream in streams.values())
+    result = {key: value[:Config.output_limit].decode("utf-8", errors="replace")
+              for key, value in streams.items()}
+    if timed_out:
+        result["stderr"] += f"\n[页面] 运行超时（>{Config.timeout} 秒），已终止子进程"
+    if limited:
+        result["stderr"] += "\n[页面] 输出超过 256 KiB，已截断并终止运行"
+    return dict(result, exitCode=None if timed_out or limited else proc.returncode,
+                timedOut=timed_out, outputLimited=limited)
 
 
 def parse_diagnostics(text: str) -> list[dict[str, Any]]:
@@ -162,101 +173,26 @@ def read_optional(path: Path) -> str | None:
 
 
 def derive_stages(result: dict[str, Any], artifacts: dict[str, str | None]) -> dict[str, str]:
-    stderr = result.get("stderr", "")
-    codes = [item["code"] for item in parse_diagnostics(stderr)]
-    errors = [code for code in codes if code.startswith("E")]
-    has_e1 = any(code.startswith("E1") for code in errors)
-    has_e3 = any(code.startswith("E3") for code in errors)
-    sema_errors = [code for code in errors if code.startswith("E2") and code != "E2004"]
-    tac_errors = [code for code in errors if code == "E2004"]
-    has_ast = bool(artifacts.get("astText"))
-    has_tokens = bool(artifacts.get("tokens"))
-    has_tac = bool(artifacts.get("tac"))
-    has_svg = bool(artifacts.get("astSvg"))
-    has_dot = bool(artifacts.get("astDot"))
-    graph_failed = has_dot and not has_svg and ("Graphviz" in stderr or "SVG" in stderr)
-
-    if has_e1:
-        return {
-            "lexer": "error",
-            "syntax": "skipped",
-            "sema": "skipped",
-            "astGraph": "skipped",
-            "tac": "skipped",
-            "run": "skipped",
-        }
-    if has_e3:
-        return {
-            "lexer": "pass",
-            "syntax": "error",
-            "sema": "skipped",
-            "astGraph": "skipped",
-            "tac": "skipped",
-            "run": "skipped",
-        }
-    if sema_errors:
-        return {
-            "lexer": "pass",
-            "syntax": "pass",
-            "sema": "error",
-            "astGraph": "pass" if has_svg else ("skipped" if not has_ast else "error"),
-            "tac": "skipped",
-            "run": "skipped",
-        }
-    if tac_errors:
-        return {
-            "lexer": "pass",
-            "syntax": "pass",
-            "sema": "pass",
-            "astGraph": "pass" if has_svg else "skipped",
-            "tac": "error",
-            "run": "skipped",
-        }
-    if graph_failed:
-        return {
-            "lexer": "pass",
-            "syntax": "pass",
-            "sema": "skipped",
-            "astGraph": "error",
-            "tac": "skipped",
-            "run": "skipped",
-        }
-    if result.get("timedOut"):
-        return {
-            "lexer": "pass",
-            "syntax": "pass",
-            "sema": "pass",
-            "astGraph": "pass" if has_svg else "skipped",
-            "tac": "pass" if has_tac else "skipped",
-            "run": "error",
-        }
-    if result.get("exitCode") == 0:
-        return {
-            "lexer": "pass",
-            "syntax": "pass",
-            "sema": "pass",
-            "astGraph": "pass" if has_svg else "skipped",
-            "tac": "pass" if has_tac else "skipped",
-            "run": "pass",
-        }
-    if has_tac:
-        return {
-            "lexer": "pass",
-            "syntax": "pass",
-            "sema": "pass",
-            "astGraph": "pass" if has_svg else "skipped",
-            "tac": "pass",
-            "run": "error",
-        }
-    # 编译/写出错误但未被诊断正则覆盖：尽量保留实际产物事实，不假装后续阶段执行过。
-    return {
-        "lexer": "pass" if has_tokens else "skipped",
-        "syntax": "pass" if has_ast else "error",
-        "sema": "skipped",
-        "astGraph": "pass" if has_svg else "skipped",
-        "tac": "skipped",
-        "run": "skipped",
-    }
+    # 顺序与 src/cli/pipeline.cpp 一致。仅声明变量的程序也会写出空 tac.txt。
+    order = ["lexer", "syntax", "astGraph", "sema", "tac", "run"]
+    errors = [d["code"] for d in parse_diagnostics(result["stderr"]) if d["level"] == "error"]
+    if result["exitCode"] == 0:
+        return dict.fromkeys(order, "pass")
+    if any(code.startswith("E1") for code in errors) or artifacts["tokens"] is None:
+        failed = "lexer"
+    elif artifacts["astText"] is None:
+        failed = "syntax"
+    elif not artifacts["astSvg"] or "Graphviz" in result["stderr"]:
+        failed = "astGraph"
+    elif artifacts["tac"] is not None:
+        failed = "run"
+    elif "E2004" in errors:
+        failed = "tac"
+    else:
+        failed = "sema"
+    index = order.index(failed)
+    return {name: "pass" if i < index else "error" if i == index else "skipped"
+            for i, name in enumerate(order)}
 
 
 def run_compile(source: str, input_text: str) -> tuple[int, dict[str, Any]]:
@@ -287,6 +223,8 @@ def run_compile(source: str, input_text: str) -> tuple[int, dict[str, Any]]:
             str(out_dir),
         ]
         result = run_command(args)
+        if result.get("startupError"):
+            return 503, {"startup": True, "error": result["stderr"]}
         artifacts = {
             "tokens": read_optional(out_dir / "tokens.txt"),
             "astText": read_optional(out_dir / "ast.txt"),
@@ -300,7 +238,8 @@ def run_compile(source: str, input_text: str) -> tuple[int, dict[str, Any]]:
             "startup": False,
             "input": input_text,
             "exitCode": result.get("exitCode"),
-            "timedOut": result.get("timedOut", False),
+            "timedOut": result["timedOut"],
+            "outputLimited": result["outputLimited"],
             "stdout": result.get("stdout", ""),
             "stderr": result.get("stderr", ""),
             "diagnostics": diagnostics,
@@ -356,7 +295,7 @@ def generator_info() -> dict[str, Any]:
         if lr is not None:
             lr_result = run_command([str(lr), str(REPO / "specs/mini-c.y"), "--summary"])
             lr_summary = (lr_result.get("stdout") or "") + (lr_result.get("stderr") or "")
-            if lr_result.get("exitCode") not in (0, None):
+            if lr_result["exitCode"] != 0:
                 lr_error = f"lr-debug 退出码 {lr_result.get('exitCode')}"
             if lr_result.get("startupError"):
                 lr_error = lr_result.get("stderr", "")
@@ -366,7 +305,8 @@ def generator_info() -> dict[str, Any]:
             "startup": False,
             "exitCode": result.get("exitCode"),
             "stderr": result.get("stderr", ""),
-            "timedOut": result.get("timedOut", False),
+            "timedOut": result["timedOut"],
+            "outputLimited": result["outputLimited"],
             "counts": counts,
             "dots": dots,
             "svgs": svgs,
@@ -416,7 +356,7 @@ def experiment_detail(case_id: str) -> dict[str, Any]:
         "input": read_optional(directory / "input.mc") or "",
         "output": read_optional(directory / "output.txt") or "",
         "explain": read_optional(directory / "explain.md") or "",
-        "note": "以上为仓库保存的真实验产物，不是页面现场重算的结果。",
+        "note": "来源为仓库 experiments/lexgen/cases 中保存的真实实验产物。",
     }
 
 
@@ -495,6 +435,15 @@ class Handler(BaseHTTPRequestHandler):
         if path != "/api/run":
             self.send_json(404, {"error": "未知接口"})
             return
+        host = self.headers.get("Host", "")
+        origin = self.headers.get("Origin")
+        if host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}") or (
+                origin and origin != "http://" + host):
+            self.send_json(403, {"error": "仅接受本地页面请求"})
+            return
+        if self.headers.get_content_type() != "application/json":
+            self.send_json(415, {"error": "请使用 application/json"})
+            return
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -505,6 +454,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             body = self.rfile.read(length)
             data = json.loads(body.decode("utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("请求体必须是 JSON 对象")
             source = data.get("source")
             input_text = data.get("input", "")
             if not isinstance(source, str) or not isinstance(input_text, str):
@@ -521,14 +472,19 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="mini-C 本地演示页桥接服务")
-    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--host", choices=["127.0.0.1"], default="127.0.0.1")
     parser.add_argument("--port", type=int, default=18765)
     parser.add_argument("--mc", default="", help="mc 可执行文件路径")
     parser.add_argument("--dot", default="", help="Graphviz dot 路径")
     parser.add_argument("--timeout", type=int, default=15, help="单次编译/运行超时秒数")
     args = parser.parse_args()
     Config.mc = resolve_mc(args.mc)
-    Config.dot_path = resolve_dot(args.dot)
+    if args.timeout <= 0:
+        parser.error("--timeout 必须大于 0")
+    try:
+        Config.dot_path = resolve_dot(args.dot)
+    except ValueError as exc:
+        parser.error(str(exc))
     Config.timeout = args.timeout
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"[page] repo: {REPO}", flush=True)
