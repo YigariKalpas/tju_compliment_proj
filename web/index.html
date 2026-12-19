@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>mini-C 本地演示页（#19）</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+    <div>
+        <h1>mini-C 本地演示页</h1>
+        <p>页面调用真实 <code>mc</code> / <code>lr-debug</code> / Graphviz，展示真实编译、执行和生成器产物。</p>
+    </div>
+    <div id="startup-banner" class="banner banner-info">正在检查本地桥接服务…</div>
+</header>
+
+<main class="layout">
+    <section class="panel input-panel">
+        <div class="panel-heading">
+            <h2>源码与输入</h2>
+            <span class="tag">真实 C++ 流程</span>
+        </div>
+        <div id="sample-buttons" class="sample-buttons" aria-label="样例"></div>
+
+        <label for="source">源码（UTF-8，可编辑）</label>
+        <textarea id="source" spellcheck="false" rows="16"
+                  placeholder="在此输入 mini-C 源码，或从上方加载正常/错误样例"></textarea>
+
+        <label for="input">程序 read 输入（按空白分隔的整数）</label>
+        <textarea id="input" spellcheck="false" rows="3"
+                  placeholder="例如：14"></textarea>
+
+        <div class="actions">
+            <button id="run-button" class="primary" type="button">运行编译流程</button>
+            <span id="run-status" class="muted" role="status"></span>
+        </div>
+        <p class="hint">
+            每次运行使用独立输出目录；无 dot 时 AST SVG 阶段会报错并保留 DOT；诊断来自真实 stderr。
+        </p>
+
+        <h2>阶段状态</h2>
+        <div id="stages" class="stages" aria-live="polite">
+            <span class="muted">尚未运行</span>
+        </div>
+    </section>
+
+    <section class="panel results-panel">
+        <div class="panel-heading">
+            <h2>编译与执行结果</h2>
+            <span class="tag">本次请求</span>
+        </div>
+        <div id="run-error" class="banner banner-error hidden" role="alert"></div>
+
+        <h3>诊断（真实 stderr）</h3>
+        <pre id="diagnostics" class="output-box">尚未运行</pre>
+
+        <h3>执行输出（stdout）</h3>
+        <pre id="stdout" class="output-box">尚未运行</pre>
+
+        <h3>本次程序输入</h3>
+        <pre id="input-echo" class="output-box">尚未运行</pre>
+
+        <h3>Token 输出</h3>
+        <pre id="tokens" class="output-box">尚未运行</pre>
+
+        <h3>AST 文本</h3>
+        <pre id="ast-text" class="output-box">尚未运行</pre>
+
+        <h3>AST SVG（真实 Graphviz 输出）</h3>
+        <div id="ast-svg-box" class="svg-box">尚未运行</div>
+
+        <h3>AST DOT</h3>
+        <details>
+            <summary>查看 AST DOT 原文</summary>
+            <pre id="ast-dot" class="output-box">尚未运行</pre>
+        </details>
+
+        <h3>TAC</h3>
+        <pre id="tac" class="output-box">尚未运行</pre>
+
+        <h3>完整 stderr（含运行时错误）</h3>
+        <pre id="stderr" class="output-box">尚未运行</pre>
+    </section>
+
+    <section class="panel wide-panel">
+        <div class="panel-heading">
+            <h2>生成器详情（真实自动机图、状态数与 LR 表摘要）</h2>
+            <button id="generator-refresh" type="button">刷新生成器详情</button>
+        </div>
+        <div id="generator-status" class="muted">尚未加载</div>
+        <div id="generator-counts" class="counts"></div>
+        <div id="generator-graphs" class="graphs"></div>
+        <h3>LR 表摘要（<code>lr-debug specs/mini-c.y --summary</code> 真实输出）</h3>
+        <pre id="lr-summary" class="output-box">尚未加载</pre>
+    </section>
+
+    <section class="panel wide-panel">
+        <div class="panel-heading">
+            <h2>规则变化实验（仓库保存的真实产物）</h2>
+            <label class="inline-label" for="experiment-select">选择实验</label>
+            <select id="experiment-select"></select>
+        </div>
+        <p id="experiment-note" class="muted"></p>
+        <h3>规则文件</h3>
+        <pre id="exp-rules" class="output-box">尚未加载</pre>
+        <h3>输入</h3>
+        <pre id="exp-input" class="output-box">尚未加载</pre>
+        <h3>保存的实际输出</h3>
+        <pre id="exp-output" class="output-box">尚未加载</pre>
+        <h3>说明</h3>
+        <pre id="exp-explain" class="output-box">尚未加载</pre>
+    </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
