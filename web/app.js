@@ -5,8 +5,8 @@ const $ = (id) => document.getElementById(id);
 const stageLabels = {
     lexer: "词法",
     syntax: "语法",
-    sema: "语义",
     astGraph: "AST 图",
+    sema: "语义",
     tac: "TAC",
     run: "执行",
 };
@@ -49,201 +49,202 @@ async function api(url, options) {
     return payload;
 }
 
-function setBanner(text, isError) {
-    const banner = $("startup-banner");
-    banner.textContent = text;
-    banner.className = "banner " + (isError ? "banner-error" : "banner-info");
-}
-
-function showRunError(message) {
-    const box = $("run-error");
-    if (!message) {
-        box.textContent = "";
-        box.classList.add("hidden");
-        return;
+function selectPanel(button, key) {
+    for (const item of button.parentElement.querySelectorAll("button")) {
+        const active = item === button;
+        item.setAttribute("aria-pressed", String(active));
+        $(item.dataset[key]).hidden = !active;
     }
-    box.textContent = message;
-    box.classList.remove("hidden");
 }
 
-function renderStages(stages, fallbackText) {
+function renderStages(stages = {}) {
     const container = $("stages");
     container.replaceChildren();
-    if (!stages) {
-        const span = document.createElement("span");
-        span.className = "muted";
-        span.textContent = fallbackText || "尚未运行";
-        container.append(span);
-        return;
-    }
     for (const [key, label] of Object.entries(stageLabels)) {
-        const status = stages[key] || "skipped";
+        const status = stages[key] || "pending";
         const badge = document.createElement("span");
         badge.className = "stage-badge " + status;
         badge.dataset.stage = key;
-        badge.dataset.status = status;
-        badge.textContent = label + "：" + (statusLabels[status] || status);
+        badge.textContent = label;
+        const state = document.createElement("small");
+        state.textContent = statusLabels[status] || "待运行";
+        badge.append(state);
         container.append(badge);
     }
 }
 
 function replaceSvg(box, svg, alt, urls) {
-    box.replaceChildren();
-    if (!svg) {
-        box.textContent = "未生成 SVG（见诊断或下方 DOT）";
-        return;
-    }
-    const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
     urls.push(url);
-    const img = document.createElement("img");
+    const img = new Image();
     img.alt = alt;
     img.src = url;
-    box.append(img);
+    const viewport = document.createElement("div");
+    viewport.className = "viewport";
+    viewport.append(img);
+    const tools = document.createElement("div");
+    tools.className = "zoom";
+    let scale = 1;
+    function zoom(factor) {
+        scale = factor ? Math.min(20, Math.max(1, scale * factor)) : 1;
+        const x = (viewport.scrollLeft + viewport.clientWidth / 2) / viewport.scrollWidth;
+        const y = (viewport.scrollTop + viewport.clientHeight / 2) / viewport.scrollHeight;
+        img.style.width = img.style.height = (scale * 100) + "%";
+        viewport.scrollLeft = x * viewport.scrollWidth - viewport.clientWidth / 2;
+        viewport.scrollTop = y * viewport.scrollHeight - viewport.clientHeight / 2;
+    }
+    for (const [text, factor, label] of [["−", 0.67, "缩小"], ["适应", 0, "适应窗口"], ["+", 1.5, "放大"]]) {
+        const control = document.createElement("button");
+        control.textContent = text;
+        control.title = label;
+        control.setAttribute("aria-label", label + alt);
+        control.onclick = () => zoom(factor);
+        tools.append(control);
+    }
+    box.replaceChildren(viewport, tools);
 }
 
-function setArtifact(id, value) {
-    $(id).textContent = (value === null || value === undefined) ? "（未生成）" : value;
+const source = $("source");
+const input = $("input");
+let revision = 0;
+let samples = [];
+
+function syncScroll() {
+    $("highlight").style.height = $("lines").style.height = source.clientHeight + "px";
+    $("highlight").style.width = source.clientWidth + "px";
+    $("highlight").scrollTop = $("lines").scrollTop = source.scrollTop;
+    $("highlight").scrollLeft = source.scrollLeft;
+}
+
+// 只给编辑器着色。右侧 Token 始终取自 mc 的实际输出。
+function highlight() {
+    const lines = source.value.split("\n");
+    $("lines").textContent = lines.map((_, i) => i + 1).join("\n");
+    $("position").textContent = lines.length + " 行  ·  UTF-8";
+    const fragment = document.createDocumentFragment();
+    for (const part of source.value.split(/(\/\/[^\n]*|\/\*[\s\S]*?\*\/|\b(?:int|if|else|while|read|write|\d+)\b)/g)) {
+        if (!part) continue;
+        const span = document.createElement("span");
+        if (/^(int|if|else|while)$/.test(part)) span.className = "keyword";
+        else if (/^(read|write)$/.test(part)) span.className = "builtin";
+        else if (/^\d+$/.test(part)) span.className = "number";
+        else if (/^\/[/*]/.test(part)) span.className = "comment";
+        span.textContent = part;
+        fragment.append(span);
+    }
+    fragment.append("\n");
+    $("highlight").replaceChildren(fragment);
+    syncScroll();
+}
+
+function clearRun(message = "待运行") {
+    revision++;
+    revokeUrls(runObjectUrls);
+    $("run-error").hidden = true;
+    $("run-status").textContent = message;
+    $("run-status").className = "";
+    $("diagnostics").className = "";
+    renderStages();
+    for (const id of ["tokens", "ast-text", "ast-dot", "tac", "ast-svg-box", "input-echo", "stdout", "diagnostics"]) {
+        $(id).textContent = "—";
+    }
+    $("ast-svg-box").textContent = message;
 }
 
 function renderRun(payload) {
-    showRunError(payload.startup && payload.error ? payload.error : "");
-    const artifacts = payload.artifacts || {};
-    $("diagnostics").textContent = payload.stderr || "（无诊断）";
-    $("stdout").textContent = payload.stdout || "（无执行输出）";
-    $("input-echo").textContent = payload.input === "" ? "（空输入）" : (payload.input || "");
-    setArtifact("tokens", artifacts.tokens);
-    setArtifact("ast-text", artifacts.astText);
-    setArtifact("ast-dot", artifacts.astDot);
-    setArtifact("tac", artifacts.tac);
-    $("stderr").textContent = payload.stderr || "（无 stderr）";
-    revokeUrls(runObjectUrls);
-    const svgBox = $("ast-svg-box");
-    if (artifacts.astSvg) {
-        replaceSvg(svgBox, artifacts.astSvg, "AST SVG", runObjectUrls);
-    } else {
-        svgBox.replaceChildren();
-        svgBox.textContent = "未生成 AST SVG（见诊断或 DOT）";
+    const artifacts = payload.artifacts;
+    $("diagnostics").textContent = payload.stderr || "无诊断";
+    $("diagnostics").className = payload.exitCode !== 0 ? "error" : payload.stderr ? "warning" : "";
+    $("stdout").textContent = payload.stdout || "无输出";
+    $("input-echo").textContent = payload.input || "空输入";
+    for (const [id, value] of Object.entries({
+        tokens: artifacts.tokens, "ast-text": artifacts.astText, "ast-dot": artifacts.astDot, tac: artifacts.tac,
+    })) {
+        $(id).textContent = value == null ? "未生成" : value || "无指令";
     }
-    renderStages(payload.stages, "未返回阶段状态");
-}
-
-function renderRunFailure(message) {
-    showRunError(message);
-    renderStages(null, "本次未运行");
-    $("diagnostics").textContent = "（本次请求失败）";
-    $("stdout").textContent = "（本次未运行）";
-    $("input-echo").textContent = "（本次未运行）";
-    $("tokens").textContent = "（本次未运行）";
-    $("ast-text").textContent = "（本次未运行）";
-    $("ast-dot").textContent = "（本次未运行）";
-    $("tac").textContent = "（本次未运行）";
-    $("stderr").textContent = "（本次未运行）";
-    revokeUrls(runObjectUrls);
-    $("ast-svg-box").replaceChildren();
-    $("ast-svg-box").textContent = "本次未运行";
+    if (artifacts.astSvg) {
+        replaceSvg($("ast-svg-box"), artifacts.astSvg, "AST SVG", runObjectUrls);
+    } else {
+        $("ast-svg-box").textContent = "未生成 AST 图，请查看运行诊断";
+    }
+    renderStages(payload.stages);
+    $("run-status").className = payload.exitCode === 0 ? "pass" : "error";
+    $("run-status").textContent = payload.timedOut ? "执行超时" : payload.outputLimited ? "输出过长" :
+        "退出码 " + payload.exitCode;
+    document.querySelector(".console").scrollTop = 0;
+    if (payload.exitCode !== 0 && !$("workspace").hidden) $("diagnostics").scrollIntoView({ block: "nearest" });
 }
 
 async function runFlow() {
     const button = $("run-button");
+    if (button.disabled) return;
     button.disabled = true;
-    $("run-status").textContent = "运行中…";
+    clearRun("运行中…");
+    const current = revision;
     try {
         const payload = await api("/api/run", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                source: $("source").value,
-                input: $("input").value,
-            }),
+            body: JSON.stringify({ source: source.value, input: input.value }),
         });
-        renderRun(payload);
-        $("run-status").textContent =
-            payload.exitCode === null || payload.exitCode === undefined
-                ? "执行异常"
-                : "退出码: " + payload.exitCode;
+        if (current === revision) renderRun(payload);
     } catch (error) {
-        renderRunFailure(error.message);
-        $("run-status").textContent = "运行失败";
+        if (current !== revision) return;
+        clearRun("运行失败");
+        $("run-error").textContent = error.message;
+        $("run-error").hidden = false;
     } finally {
         button.disabled = false;
     }
 }
 
-async function loadSamples() {
-    const container = $("sample-buttons");
-    try {
-        const data = await api("/api/samples");
-        container.replaceChildren();
-        for (const sample of data.samples) {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.textContent = sample.label;
-            button.dataset.sampleId = sample.id;
-            button.addEventListener("click", () => {
-                $("source").value = sample.source;
-                $("input").value = sample.input;
-                $("run-status").textContent = "已加载样例：" + sample.label;
-                renderStages(null, "样例已加载，点击运行查看结果");
-                showRunError("");
-            });
-            container.append(button);
-        }
-    } catch (error) {
-        container.replaceChildren();
-        const span = document.createElement("span");
-        span.className = "muted";
-        span.textContent = "加载样例失败：" + error.message;
-        container.append(span);
-    }
+function resetSample() {
+    const sample = samples[$("samples").selectedIndex];
+    if (!sample) return;
+    source.value = sample.source;
+    input.value = sample.input;
+    $("filename").textContent = sample.id.startsWith("normal-") ? sample.id.slice(7) + ".mc" : "example.mc";
+    source.scrollTop = source.scrollLeft = 0;
+    highlight();
+    clearRun();
 }
 
-async function loadHealth() {
+async function loadWorkspace() {
+    const banner = $("startup-banner");
     try {
-        const data = await api("/api/health");
-        let message = "本地桥接服务已连接。mc: " + data.mc;
-        if (data.dot) {
-            message += "；dot: " + data.dot;
-        } else {
-            message += "；未找到 Graphviz dot，AST SVG 阶段会报错并保留 DOT。";
-        }
-        setBanner(message, !data.mcExists || !data.dot);
+        const [health, data] = await Promise.all([api("/api/health"), api("/api/samples")]);
+        banner.title = [health.mc, health.dot].filter(Boolean).join("\n");
+        banner.textContent = !health.mcExists ? "未找到 mc" : !health.dot ? "未找到 Graphviz" : "本地服务已连接";
+        banner.className = health.mcExists && health.dot ? "pass" : "error";
+        samples = data.samples;
+        $("samples").replaceChildren(...samples.map(item => new Option(item.label, item.id)));
+        $("run-button").disabled = false;
+        resetSample();
+        await runFlow();
     } catch (error) {
-        setBanner("启动错误：无法连接本地桥接服务。" + error.message, true);
+        banner.textContent = "服务连接失败";
+        banner.className = "error";
+        $("run-error").hidden = false;
+        $("run-error").textContent = error.message;
     }
 }
 
 function renderGenerator(data) {
     const status = $("generator-status");
-    const counts = $("generator-counts");
     const graphs = $("generator-graphs");
     revokeUrls(generatorObjectUrls);
-    counts.replaceChildren();
     graphs.replaceChildren();
     if (data.startup && data.error) {
         status.textContent = data.error;
         $("lr-summary").textContent = "（未加载）";
         return;
     }
-    status.textContent = "真实生成器产物已加载（退出码: " + String(data.exitCode) + "）";
-    if (data.counts) {
-        for (const [name, label] of [["nfa", "NFA"], ["dfa", "DFA"], ["min", "MIN"]]) {
-            const chip = document.createElement("span");
-            chip.className = "count-chip";
-            chip.textContent = label + " = " + data.counts[name];
-            counts.append(chip);
-        }
-    } else {
-        const chip = document.createElement("span");
-        chip.className = "count-chip";
-        chip.textContent = "状态数：未解析到（见 stderr）";
-        counts.append(chip);
-    }
+    status.textContent = data.exitCode === 0 ? "实时生成 · specs/mini-c.lex" : "生成失败 " + data.stderr;
     for (const name of ["nfa", "dfa", "min"]) {
         const card = document.createElement("article");
         card.className = "graph-card";
         const heading = document.createElement("h3");
-        heading.textContent = graphLabels[name] + " 自动机图";
+        heading.textContent = graphLabels[name] + (data.counts ? "  ·  " + data.counts[name] + " 个状态" : "");
         card.append(heading);
         const svgBox = document.createElement("div");
         svgBox.className = "svg-box";
@@ -264,30 +265,32 @@ function renderGenerator(data) {
         card.append(details);
         graphs.append(card);
     }
-    $("lr-summary").textContent = data.lrSummary || (data.lrError ? "LR 摘要不可用：" + data.lrError : "（无输出）");
-    if (data.stderr) {
-        status.textContent += "；stderr: " + data.stderr.trim();
-    }
+    $("lr-summary").textContent = [data.lrError, data.lrSummary].filter(Boolean).join("\n") || "无输出";
 }
 
 async function loadGenerator() {
     const status = $("generator-status");
     status.textContent = "加载中…";
+    $("generator-refresh").disabled = true;
     try {
         const data = await api("/api/generator");
         renderGenerator(data);
     } catch (error) {
         status.textContent = "加载生成器详情失败：" + error.message;
-        $("generator-counts").replaceChildren();
         $("generator-graphs").replaceChildren();
         $("lr-summary").textContent = "（加载失败）";
+    } finally {
+        $("generator-refresh").disabled = false;
     }
 }
 
 async function loadExperimentDetail(id) {
     const note = $("experiment-note");
+    note.textContent = "读取中…";
+    for (const box of document.querySelectorAll("#experiments pre")) box.textContent = "";
     try {
         const data = await api("/api/experiments/" + encodeURIComponent(id));
+        if ($("experiment-select").value !== id) return;
         if (data.error) {
             note.textContent = data.error;
             return;
@@ -298,6 +301,7 @@ async function loadExperimentDetail(id) {
         $("exp-output").textContent = data.output || "（无）";
         $("exp-explain").textContent = data.explain || "（无）";
     } catch (error) {
+        if ($("experiment-select").value !== id) return;
         note.textContent = "加载实验失败：" + error.message;
     }
 }
@@ -324,13 +328,28 @@ async function loadExperiments() {
     }
 }
 
-function init() {
-    $("run-button").addEventListener("click", runFlow);
-    $("generator-refresh").addEventListener("click", loadGenerator);
-    loadHealth();
-    loadSamples();
-    loadExperiments();
-    loadGenerator();
+for (const button of document.querySelectorAll("[data-view]")) {
+    button.onclick = () => {
+        selectPanel(button, "view");
+        if (button.dataset.view === "generator" && !$("generator-status").textContent) loadGenerator();
+        if (button.dataset.view === "experiments" && !$("experiment-select").options.length) loadExperiments();
+    };
 }
-
-document.addEventListener("DOMContentLoaded", init);
+for (const button of document.querySelectorAll("[data-product]")) {
+    button.onclick = () => selectPanel(button, "product");
+}
+new ResizeObserver(syncScroll).observe(source);
+source.onscroll = syncScroll;
+source.oninput = () => { highlight(); clearRun(); };
+input.oninput = () => clearRun();
+$("samples").onchange = resetSample;
+$("restore").onclick = resetSample;
+$("run-button").onclick = runFlow;
+$("generator-refresh").onclick = loadGenerator;
+document.addEventListener("keydown", event => {
+    if (!$("workspace").hidden && (event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        event.preventDefault();
+        runFlow();
+    }
+});
+loadWorkspace();
