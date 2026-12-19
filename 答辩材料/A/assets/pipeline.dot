@@ -1,0 +1,22 @@
+digraph pipeline {
+  graph [fontname="Microsoft YaHei", rankdir=LR, bgcolor="white", pad=0.25, nodesep=0.30, ranksep=0.42];
+  node [shape=box, style="rounded,filled", fontname="Microsoft YaHei", fontsize=15, color="#315be8", fillcolor="#eef3ff", penwidth=1.5, margin="0.14,0.10"];
+  edge [fontname="Microsoft YaHei", fontsize=11, color="#5b6b8c", arrowsize=0.7];
+
+  spec [label="specs/mini-c.lex\n规则真源"];
+  parse [label="parse_spec\n保留声明行列号"];
+  table [label="TokenTable\n内建 0–27 + 自定义 28+"];
+  re [label="RE AST\n连接 / 选择 / 闭包 / 字符类"];
+  nfa [label="Thompson NFA\n71 状态 · 22 条规则"];
+  dfa [label="子集构造 DFA\n28 状态"];
+  min [label="Moore 最小化\n26 状态"];
+  gen [label="codegen\n4 份生成物"];
+  scan [label="TableScanner\n最长匹配 + 回退"];
+
+  spec -> parse;
+  parse -> table;
+  parse -> re;
+  re -> nfa -> dfa -> min -> gen;
+  table -> gen [label="token_kinds / token_table"];
+  gen -> scan [label="gen/lexer.gen.cpp"];
+}
