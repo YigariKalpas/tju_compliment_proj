@@ -161,6 +161,10 @@ if(Python3_Interpreter_FOUND)
     endforeach()
     set_tests_properties(cli_svg PROPERTIES SKIP_RETURN_CODE 77)
 
+    add_test(NAME web_smoke COMMAND "${Python3_EXECUTABLE}" -B -X utf8
+        "${CMAKE_CURRENT_SOURCE_DIR}/web/smoke_test.py" --mc $<TARGET_FILE:mc>)
+    set_tests_properties(web_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 90)
+
     add_test(NAME lr_stages COMMAND "${Python3_EXECUTABLE}" -X utf8
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/lr/check.py" $<TARGET_FILE:lr-debug>)
 endif()
