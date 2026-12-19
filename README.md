@@ -91,7 +91,18 @@ ctest --test-dir build -C Release --output-on-failure
 
 前两次运行分别输出 `-6` 和两行 `10`、`1`。第三条 mc 命令只导出 `tokens.txt`、`ast.txt`、`tac.txt`、`ast.dot` 和 `ast.svg`。生成 SVG 需要 PATH 中有 Graphviz 的 `dot`，只需 DOT 时改用 `--ast-dot`。如需导出并执行，加 `--run` 并提供输入。完整选项、退出码和页面接入见 [CLI 说明](docs/cli.md)。
 
-### 3.4 环境与脚本
+### 3.4 本地演示页（#19）
+
+构建 `mc`、`lr-debug` 并确保 PATH 中能找到 Graphviz `dot` 后，在仓库根目录启动本地桥接：
+
+```powershell
+python3 web\server.py --mc build\mc.exe
+# 浏览器打开 http://127.0.0.1:18765/
+```
+
+Windows 使用 MinGW 便携工具链时，先把 `.toolchain\msys64\ucrt64\bin` 加入 PATH；Visual Studio 多配置构建可传 `--mc build\Release\mc.exe`。页面支持源码编辑、`read` 输入、正常/错误样例、真实 C++ 流程运行、阶段状态、token/AST 文本/DOT/SVG、TAC、执行结果、诊断、自动机图/状态数/LR 摘要与已保存规则实验产物。启动/演示步骤、测试记录和限制见 [web/README.md](web/README.md) 与 [web/TEST-RECORD.md](web/TEST-RECORD.md)。
+
+### 3.5 环境与脚本
 
 仓库根的 `.toolchain/`（不入库）是便携 MSYS2 工具链（gcc 16 + cmake + ninja + make + graphviz），无需系统安装或管理员权限。
 
@@ -135,6 +146,7 @@ mini-c/
 │  └─ e2e/                # 端到端：解释执行结果 vs 期望
 ├─ samples/               # demo.mc 等演示源程序
 ├─ experiments/           # 规则变化实验（独立规则副本、输入、实际输出与解释）
+├─ web/                   # 本地演示页、桥接服务与页面测试记录（#19）
 ├─ docs/                  # 设计文档、图、过程截图、测试报告
 └─ tools/                 # 环境、本地 CI、出图与黄金文件比对脚本
 ```
