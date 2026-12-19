@@ -93,14 +93,14 @@ ctest --test-dir build -C Release --output-on-failure
 
 ### 3.4 本地演示页（#19）
 
-构建 `mc`、`lr-debug` 并确保 PATH 中能找到 Graphviz `dot` 后，在仓库根目录启动本地桥接：
+构建 `mc`、`lr-debug` 后，在仓库根目录启动服务。Graphviz 的 `dot` 可以放入 PATH，也可以通过 `--dot` 指定可执行文件路径。
 
 ```powershell
 python3 web\server.py --mc build\mc.exe
 # 浏览器打开 http://127.0.0.1:18765/
 ```
 
-Windows 使用 MinGW 便携工具链时，先把 `.toolchain\msys64\ucrt64\bin` 加入 PATH；Visual Studio 多配置构建可传 `--mc build\Release\mc.exe`。页面支持源码编辑、`read` 输入、正常/错误样例、真实 C++ 流程运行、阶段状态、token/AST 文本/DOT/SVG、TAC、执行结果、诊断、自动机图/状态数/LR 摘要与已保存规则实验产物。启动/演示步骤、测试记录和限制见 [web/README.md](web/README.md) 与 [web/TEST-RECORD.md](web/TEST-RECORD.md)。
+Windows 使用 MinGW 便携工具链时，先把 `.toolchain\msys64\ucrt64\bin` 加入 PATH；Visual Studio 多配置构建可传 `--mc build\Release\mc.exe`。首次打开会运行 demo.mc（输入 14，输出 105）。修改后按 Ctrl+Enter 重新编译。页面支持源码编辑、`read` 输入、正常/错误样例、真实 C++ 流程运行、阶段状态、token/AST 文本/DOT/SVG、TAC、执行结果、诊断、自动机图/状态数/LR 摘要与已保存规则实验产物。启动/演示步骤、测试记录和限制见 [web/README.md](web/README.md) 与 [web/TEST-RECORD.md](web/TEST-RECORD.md)。
 
 ### 3.5 环境与脚本
 

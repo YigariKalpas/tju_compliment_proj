@@ -1,6 +1,6 @@
 # #19 本地演示页测试记录（2026-12-19）
 
-本记录对应本 PR 的 `web/` 单页与桥接服务。页面通过真实 `mc`、`lr-debug` 与 Graphviz 工作，使用当前 `develop` 冻结基线 `f9f580f` 构建的 `build/issue21-final/mc.exe`（同目录含 `lr-debug.exe`）做本地验证。
+第 1 至 4 节对应 PR #48 提交 `38cf84d` 的 `web/` 单页与桥接服务。页面通过真实 `mc`、`lr-debug` 与 Graphviz 工作，使用当时的 `develop` 基线 `f9f580f` 构建的 `build/issue21-final/mc.exe`（同目录含 `lr-debug.exe`）做本地验证。
 
 ## 1. 环境与静态检查
 
@@ -63,3 +63,22 @@ python3 -X utf8 web\smoke_test.py http://127.0.0.1:18765
 - 页面服务仅面向 `127.0.0.1` 本地演示，无认证和远程访问控制。
 - `--ast-svg` 依赖 Graphviz；缺少 dot 时保留 DOT 并显示错误，不伪造 SVG。
 - 尚未实现 #24 的解析步骤表；规则实验区读取仓库已保存的真实产物，不现场重算。
+
+## 5. D 侧集成复验（2026-12-19）
+
+基于 PR #48 的 `38cf84d` 补充页面交互、进程限制和 CTest。使用 Windows、MSVC 19.44 x64、CMake 4.1.1、Python 3.12.7、Graphviz 12.2.1。下列命令从仓库根目录执行，CTest 运行前把 Graphviz 的 bin 目录加入当前进程 PATH。
+
+```powershell
+cmake -S . -B build/issue19 -G "Visual Studio 17 2022" -A x64 -DMC_WERROR=ON -DPython3_EXECUTABLE=D:/Anaconda/python.exe
+cmake --build build/issue19 --config Release -j 5
+ctest --test-dir build/issue19 -C Release --output-on-failure -j 3
+./build/issue19/Release/mc.exe --selftest
+node --check web/app.js
+git diff --check
+```
+
+- 单测 136/136，CTest 11/11（含实际 SVG 和 `web_smoke`，无跳过），自检 7/7。JS 语法检查与差异检查通过。
+- `web_smoke` 记录 90 项检查通过、0 失败。包括三个并发请求的输入输出隔离、仅声明变量时的空 TAC、错误请求格式、无输出死循环超时和无限输出截断。
+- 浏览器复验通过 `--mc build/issue19/Release/mc.exe --dot <dot.exe 的完整路径> --port 18769` 启动。核对窄屏单列与 1265 × 712 双列。默认样例输入 14 输出 105，修改为 3 输出 -6。手动输入 `int x; read(x); write(x*2 + 1);`，输入 3 输出 7。
+- 点击 AST 放大、切换 TAC，再选择 E2002。旧输出清空，运行后显示 1:17 语义诊断，AST 图通过，TAC 与执行均未执行。生成器页显示 71、28、26 个状态，LR1 283、LALR 84、冲突 1。实验 05 的保存结果为 `1:1 == [kind=Eq]`。
+- 这些数据对应本次本地集成复验。#20 联合验收及 #21 冻结版本另行记录。
