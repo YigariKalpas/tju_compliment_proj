@@ -352,5 +352,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\experiments\lexgen\run.ps1
 | #21 回归与冻结记录 | `docs/evidence/issue21-regression-baseline.md` |
 | 词法/生成器源码 | `src/lexgen/`、`src/front/scanner.cpp`、`src/common/token_table.h` |
 | 关键测试 | `tests/unit/test_lexgen.cpp`、`test_lexgen_automata.cpp`、`test_scanner.cpp`、`test_golden_tokens.cpp`、`test_token_table.cpp`、`tests/integration/custom_tokens.cpp`、`tests/e2e/mc_gen.py` |
-| A 侧答辩幻灯片 | `答辩材料/A/A模块_答辩PPT.pptx` |
 | 实际 Graphviz 三图 | `docs/img/lexgen-nfa.svg`、`lexgen-dfa.svg`、`lexgen-min.svg` |

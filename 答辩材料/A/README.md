@@ -1,6 +1,6 @@
 # A 模块答辩材料
 
-本目录只包含 A（@YigariKalpas）实际负责模块的答辩材料，供 #22（设计文档、PPT 与答辩）汇总以及 #11 总进度记录使用；不包含 B/C/D 负责的 LALR、AST、语义、TAC、解释器或页面后续修复内容。
+本目录只包含 A（@YigariKalpas）实际负责模块的答辩文档与图示材料，供 #22（设计文档、PPT 与答辩）汇总以及 #11 总进度记录使用；不包含 B/C/D 负责的 LALR、AST、语义、TAC、解释器或页面后续修复内容。**本次不单独提交 A 模块 PPT**，团队 PPT 由 D 统一汇总。
 
 ## 文件清单
 
@@ -9,11 +9,8 @@
 | `A模块_设计与实现文档.md` | 文档源稿：范围、数据流、算法、实现位置、实测证据、限制、答辩讲稿与问答 |
 | `A模块_设计与实现文档.docx` | Word/OOXML 版答辩文档，含 2 张流程图/状态数图与 7 张表格 |
 | `A模块_设计与实现文档.html` | 文档的本地 HTML 预览（图片 base64 内联，可打印） |
-| `A模块_答辩PPT.pptx` | 10 页 16:9 答辩 PPT |
-| `A模块_答辩PPT.html` | PPT 的 HTML 预览 |
 | `assets/` | 流水线图、自动机状态数汇总图的 DOT/PNG |
 | `tools/build_docs.py` | 从 Markdown 重建 DOCX 与 HTML 预览 |
-| `tools/build_pptx.py` | 重建 PPTX 与 HTML 预览 |
 
 ## 内容依据
 
@@ -28,12 +25,11 @@
 ```powershell
 cd 答辩材料\A
 python3 -B -X utf8 tools\build_docs.py
-python3 -B -X utf8 tools\build_pptx.py
 ```
 
 `assets/pipeline.png` 与 `assets/automata-summary.png` 可由对应 DOT 用 Graphviz 重新生成；完整的 NFA/DFA/最小化 DOT/SVG 证据在仓库 `docs/img/lexgen-{nfa,dfa,min}.{dot,svg}`。
 
 ## 说明
 
-- DOCX/PPTX 为本地手写 OOXML 包，已做 ZIP、XML、关系文件与 media 引用校验；HTML 预览可直接用浏览器打开。
+- DOCX 为本地手写 OOXML 包，已做 ZIP、XML、关系文件与 media 引用校验；HTML 预览可直接用浏览器打开。
 - 本目录不改变任何既有源码、`specs/`、`gen/` 或测试；最终汇总由 D 在 #22/#11 处理。
