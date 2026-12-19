@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 import urllib.error
 import urllib.request
 
-BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://127.0.0.1:18765"
+BASE = "http://127.0.0.1:18765"
 PASSED = 0
 FAILED = 0
 
@@ -132,6 +134,19 @@ def main() -> int:
     check(data.get("artifacts", {}).get("tac") is None and data.get("artifacts", {}).get("astSvg") is None,
           "连续请求产物隔离（错误请求无上一次 TAC/AST）")
 
+    status, data = post_run("int x;", "")
+    check(status == 200 and data["exitCode"] == 0 and data["artifacts"]["tac"] == ""
+          and data["stages"]["tac"] == "pass" and "W2003" in data["stderr"], "合法空 TAC 与警告")
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = list(pool.map(lambda n: post_run("int x; read(x); write(x);", str(n)), range(3)))
+    for n, (status, data) in enumerate(results):
+        check(status == 200 and data["stdout"].strip() == data["input"] == str(n), f"并发请求 {n} 输入输出隔离")
+    status, data = post_run("while (1) write(42);", "")
+    check(status == 200 and data["outputLimited"] and data["exitCode"] is None
+          and data["stages"]["run"] == "error" and len(data["stdout"]) <= 256 * 1024, "限制无限输出")
+    check(request("POST", "/api/run", [1])[0] == 400, "拒绝非对象 JSON")
+    check(request("POST", "/api/run", {"source": 1})[0] == 400, "拒绝非文本源码")
+
     status, generator = get_json("/api/generator")
     check(status == 200 and generator.get("exitCode") == 0, "生成器接口退出码 0", str(generator.get("stderr")))
     check(generator.get("counts") == {"nfa": 71, "dfa": 28, "min": 26}, "自动机状态数 71/28/26",
@@ -163,5 +178,35 @@ def main() -> int:
     return 0 if FAILED == 0 else 1
 
 
+def local_suite(mc: str) -> int:
+    # CTest 使用系统分配的端口，与手动启动的页面互不影响。
+    global BASE
+    import server
+
+    server.Config.mc = server.resolve_mc(mc)
+    server.Config.dot_path = server.resolve_dot("")
+    if not server.Config.dot_path:
+        print("Graphviz dot unavailable")
+        return 77
+    with server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler) as httpd:
+        BASE = f"http://127.0.0.1:{httpd.server_port}"
+        worker = threading.Thread(target=httpd.serve_forever)
+        worker.start()
+        try:
+            server.Config.timeout = 2
+            status, data = post_run("while (1) { }", "")
+            check(status == 200 and data["timedOut"] and data["stages"]["run"] == "error",
+                  "无输出死循环触发执行超时", data.get("stderr", ""))
+            server.Config.timeout = 15
+            return main()
+        finally:
+            httpd.shutdown()
+            worker.join()
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--mc":
+        raise SystemExit(local_suite(sys.argv[2]))
+    if len(sys.argv) > 1:
+        BASE = sys.argv[1].rstrip("/")
     raise SystemExit(main())
