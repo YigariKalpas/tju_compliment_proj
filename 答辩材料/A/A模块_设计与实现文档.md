@@ -30,15 +30,16 @@ A 模块的边界：不负责 B 的 FIRST/项集/LALR 表与解析驱动、C 的
 
 ## 3. 总体设计
 
-### 3.1 词法生成数据流
+### 3.1 生成数据流（词法生成与语法表分支）
 
-![图 A-1 词法生成与运行时数据流：规则、动态 TokenTable、自动机、生成物与 TableScanner](assets/pipeline.png)
+![图 A-1 生成与运行时数据流：lexgen 生成 3 份词法/Token 源码，parsegen 依据 .y 与共享 TokenTable 生成 gen/parser.gen.cpp](assets/pipeline.png)
 
-图 A-1 是 A 模块的主数据流。关键设计点是**生成期与运行期分离**：
+图 A-1 给出生成期与运行期的分工。关键设计点如下：
 
-- 生成期：`parse_spec` 保留规则声明行列号；一条路径构造 RE AST、NFA、DFA 与最小化 DFA，另一条路径构造共享 `TokenTable`；最后由 `codegen` 写成 C++ 表。
+- 生成期（lexgen 路径）：`parse_spec` 保留规则声明行列号；一条路径构造 RE AST、NFA、DFA 与最小化 DFA，`src/lexgen/codegen.cpp` 写出 `gen/lexer.gen.cpp`、`gen/token_kinds.gen.h`、`gen/token_table.gen.cpp` **三份**词法/Token 生成物；另一条路径构造共享 `TokenTable`。
+- 语法表分支：`src/parsegen/parsegen.cpp` 读取 `specs/mini-c.y`，使用同一块 `TokenTable` 校验 `.y %token`，生成第四份 `gen/parser.gen.cpp`。`parser.gen.cpp` 不是 lexgen 的产物；`mc-gen` 在临时目录中依次调用 lexgen/parsegen，成功后再统一备份/替换四份文件。
 - 运行期：`front/scanner.cpp` 的 `TableScanner` 只读取生成的表，不依赖规则解析器。
-- 图与表同源：`automata_export.cpp` 与 `lexgen::generate()` 共用 `lexgen_internal.h` 的 `compile_spec()`，因此 NFA/DFA/最小化图和 `gen/lexer.gen.cpp` 的表来自同一次真实构造，不是手画的示意图。
+- 图与表的关系：`src/lexgen/automata_export.cpp:178` 与 `src/lexgen/lexgen.cpp:164` 分别调用 `compile_spec()`；相同规则通过同一套算法分别构造自动机图和扫描表，但两次调用可以在不同时间、不同规则版本上运行。修改 `specs/mini-c.lex` 后必须重新运行 `mc-gen` 并重新构建，运行中的扫描器才会反映新规则；自动机图也只反映导出时的规则。
 
 ### 3.2 主要数据结构
 
@@ -111,11 +112,12 @@ DOT 使用真实 NFA/DFA/最小化结构：NFA 节点 `N0…`、接受态双圈�
 
 ### 4.6 生成物与运行时扫描器
 
-`src/lexgen/codegen.cpp` 生成三份与词法/Token 有关的产物（加上 parser 生成物共四份）：
+`src/lexgen/codegen.cpp` 在 lexgen 路径中生成三份词法/Token 产物；第四份 `gen/parser.gen.cpp` 由 `src/parsegen/parsegen.cpp` 根据 `specs/mini-c.y` 和同一 `TokenTable` 生成，不是 lexgen 的产物：
 
 - `gen/lexer.gen.cpp`：`stateCount`、`startState`、`kindByState`（`kNoAcceptState=-1`、`kSkipState=-2` 或 token 编号）、`stateCount*256` 的 `transition` 扁平移入表、`keywords` 表；
 - `gen/token_kinds.gen.h`：内建枚举及自定义 `CustomN` 枚举；
-- `gen/token_table.gen.cpp`：`grammar_name`、`to_string`、`token_kind_by_name`、`keyword_kind` 的共享实现。
+- `gen/token_table.gen.cpp`：`grammar_name`、`to_string`、`token_kind_by_name`、`keyword_kind` 的共享实现；
+- `gen/parser.gen.cpp`：parsegen 依据 `.y` 与共享 `TokenTable` 生成的 LALR 分析表；`mc-gen` 将四份文件一起交给临时目录/备份替换流程。
 
 运行时 `TableScanner::next()` 的核心是最长匹配与回退：
 
@@ -156,7 +158,7 @@ DOT 使用真实 NFA/DFA/最小化结构：NFA 节点 `N0…`、接受态双圈�
 | `src/lexgen/token_table.cpp` | 声明排序、编号与诊断 | 为什么按行列而非按解析后的容器顺序编号；skip 为什么不编号 |
 | `src/lexgen/automata_export.cpp` | 三阶段 DOT 图与图导出接口 | 图为何不是手画；边标签如何合并字符集 |
 | `src/front/scanner.cpp` | `TableScanner` 最长匹配、skip、关键字改判、数字与错误处理 | 回退到哪个位置；为什么 `intx` 是 IDENT；错误为什么继续扫描 |
-| `src/lexgen/lexgen_internal.h` | `LexSpec`/`ReNode`/`Nfa`/`Dfa` 等内部结构 | 图与表共用同一 `compile_spec` 路径 |
+| `src/lexgen/lexgen_internal.h` | `LexSpec`/`ReNode`/`Nfa`/`Dfa` 等内部结构 | 图与表复用同一套构造算法（分别调用 `compile_spec`；修改规则后需重新生成并构建） |
 | `src/common/artifact_writer.*`、`src/cli/mc_gen_main.cpp` | 临时目录、备份、替换、回滚与退出码 | 为什么不直接写目标目录；回滚不完整如何保留唯一旧副本 |
 
 关键代码片段（答辩时按需指向源码，不整文件粘贴）：
@@ -274,11 +276,11 @@ std::stable_sort(declarations.begin(), declarations.end(),
 
 ### 0:00–0:25 开场：我负责什么
 
-“我负责 A 线：把 `specs/mini-c.lex` 编译成词法分析器，并给出可验证的自动机图、规则实验和回归证据。核心结论是：规则进、分析器出；生成器和运行期分离，图与表来自同一条构造路径。”
+“我负责 A 线：把 `specs/mini-c.lex` 编译成词法分析器，并给出可验证的自动机图、规则实验和回归证据。核心结论是：规则进、分析器出；生成器和运行期分离，图和表复用同一套自动机构造算法，修改规则后需要重新生成并构建。”
 
 ### 0:25–1:10 数据流与三个算法
 
-“生成期从 `.lex` 解析规则，同时构造 TokenTable 和正则 AST；RE 经 Thompson 构造 NFA，再做子集构造和 Moore 最小化，最后生成 `gen/lexer.gen.cpp` 等四份源码。运行期 `TableScanner` 只读生成表。mini-C 的实际状态数是 **71 → 28 → 26**，最小化后的 26 个状态与生成表的 `kStateCount` 一致。”
+“生成期从 `.lex` 解析规则，同时构造 TokenTable 和正则 AST；RE 经 Thompson 构造 NFA，再做子集构造和 Moore 最小化。lexgen 写出 `gen/lexer.gen.cpp`、`gen/token_kinds.gen.h`、`gen/token_table.gen.cpp` 三份；同一 TokenTable 交给 parsegen，再由它依据 `.y` 生成第四份 `gen/parser.gen.cpp`。运行期 `TableScanner` 只读生成表。mini-C 的实际状态数是 **71 → 28 → 26**，最小化后的 26 个状态与生成表的 `kStateCount` 一致。”
 
 ### 1:10–1:50 最长匹配与规则实验
 
@@ -295,7 +297,7 @@ std::stable_sort(declarations.begin(), declarations.end(),
 ### 现场演示命令（按本机 build 目录替换路径）
 
 ```powershell
-# 1) 重新生成四份分析器/Token 源码（目标目录必须存在）
+# 1) 重新生成四份源码（lexgen 3 份 + parsegen 1 份；目标目录必须存在）
 .\build\mc-gen.exe specs\mini-c.lex specs\mini-c.y --out gen
 
 # 2) 导出三阶段自动机 DOT，终端会输出 NFA=71 DFA=28 MIN=26

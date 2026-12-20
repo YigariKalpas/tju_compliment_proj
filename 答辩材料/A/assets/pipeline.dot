@@ -1,22 +1,33 @@
 digraph pipeline {
-  graph [fontname="Microsoft YaHei", rankdir=LR, bgcolor="white", pad=0.25, nodesep=0.30, ranksep=0.42];
-  node [shape=box, style="rounded,filled", fontname="Microsoft YaHei", fontsize=15, color="#315be8", fillcolor="#eef3ff", penwidth=1.5, margin="0.14,0.10"];
-  edge [fontname="Microsoft YaHei", fontsize=11, color="#5b6b8c", arrowsize=0.7];
+  graph [fontname="Microsoft YaHei", rankdir=LR, bgcolor="white", pad=0.22, nodesep=0.26, ranksep=0.34];
+  node [shape=box, style="rounded,filled", fontname="Microsoft YaHei", fontsize=14, color="#315be8", fillcolor="#eef3ff", penwidth=1.4, margin="0.12,0.08"];
+  edge [fontname="Microsoft YaHei", fontsize=10, color="#5b6b8c", arrowsize=0.65];
 
-  spec [label="specs/mini-c.lex\n规则真源"];
+  spec [label="specs/mini-c.lex\n词法规则真源"];
   parse [label="parse_spec\n保留声明行列号"];
   table [label="TokenTable\n内建 0–27 + 自定义 28+"];
   re [label="RE AST\n连接 / 选择 / 闭包 / 字符类"];
-  nfa [label="Thompson NFA\n71 状态 · 22 条规则"];
+  nfa [label="Thompson NFA\n71 状态"];
   dfa [label="子集构造 DFA\n28 状态"];
   min [label="Moore 最小化\n26 状态"];
-  gen [label="codegen\n4 份生成物"];
-  scan [label="TableScanner\n最长匹配 + 回退"];
+  lexgen [label="lexgen / codegen\n生成 3 份", fillcolor="#dbe7ff"];
+  outs3 [label="gen/lexer.gen.cpp\ngen/token_kinds.gen.h\ngen/token_table.gen.cpp", fillcolor="#f7faff"];
+  y [label="specs/mini-c.y\n文法"];
+  parsegen [label="parsegen\n共享 TokenTable 校验", fillcolor="#fff7ed", color="#d97706"];
+  out1 [label="gen/parser.gen.cpp", fillcolor="#fff7ed", color="#d97706"];
+  scan [label="TableScanner\n运行期读表"];
 
   spec -> parse;
   parse -> table;
   parse -> re;
-  re -> nfa -> dfa -> min -> gen;
-  table -> gen [label="token_kinds / token_table"];
-  gen -> scan [label="gen/lexer.gen.cpp"];
+  re -> nfa -> dfa -> min -> lexgen;
+  table -> lexgen;
+  lexgen -> outs3;
+  outs3 -> scan [label="lexer.gen.cpp / token_table.gen.cpp"];
+
+  y -> parsegen;
+  table -> parsegen [label="同一 TokenTable", style=dashed];
+  parsegen -> out1;
+
+  { rank=same; parse; y; }
 }
