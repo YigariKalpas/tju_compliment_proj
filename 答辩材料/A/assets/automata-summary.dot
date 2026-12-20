@@ -1,0 +1,12 @@
+digraph automata {
+  graph [fontname="Microsoft YaHei", rankdir=LR, bgcolor="white", pad=0.25, nodesep=0.5, ranksep=0.55];
+  node [shape=box, style="rounded,filled", fontname="Microsoft YaHei", fontsize=15, color="#315be8", fillcolor="#eef3ff", penwidth=1.5, margin="0.18,0.12"];
+  edge [fontname="Microsoft YaHei", fontsize=12, color="#5b6b8c", arrowsize=0.7];
+
+  nfa [label="NFA（Thompson）\n71 状态 · 22 接受态\n76 条边（合并标签后）"];
+  dfa [label="DFA（子集构造）\n28 状态 · 24 接受态\n31 条边"];
+  min [label="最小化 DFA（Moore）\n26 状态 · 22 接受态\n29 条边"];
+
+  nfa -> dfa [label="ε-闭包 + 状态集去重"];
+  dfa -> min [label="按接受规则分组\n再按转移签名细化"];
+}
