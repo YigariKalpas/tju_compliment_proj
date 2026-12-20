@@ -90,10 +90,10 @@ cmake --build build/lr-verify --config Release --parallel 4
 ctest --test-dir build/lr-verify -C Release --output-on-failure
 ```
 
-输出目录须已存在。实验文法请另外指定空目录，以免改写项目生成物。命令先生成词法表，后生成语法表。若语法表失败，前面的词法文件可能已经更新，不能把该目录当作一套成功生成的结果。
+输出目录须已存在。实验文法请另外指定目录，以免改写项目生成物。`mc-gen` 在目标目录同级的临时目录中依次生成词法表、共享 Token 枚举/查询和语法表，全部校验成功后才备份并逐文件替换四份生成物。规则、文法或冲突错误不会覆盖已有文件；替换失败时回滚，回滚不完整时保留 `.backup` 并在 E9001 中给出路径。逐文件替换不保证并发读者跨文件看到同一版本，生成期间应避免同时构建。成功退出 0，可诊断生成失败退出 1，用法错误退出 2，未预期异常退出 3。实现与恢复方法见 [自定义 Token 的生成与失败保护](custom-tokens.md)，失败场景回归见 [mc_gen.py](../tests/e2e/mc_gen.py)。
 
 [parser.gen.cpp](../gen/parser.gen.cpp) 提供 `mc::front::parser_tables()`。从 `rows[0]` 开始，用文法中的终结符名查 `action`，用归约产生式左部查 `goTo`，用 `rules[id].rhs.size()` 确定弹栈数。请用 `find` 判断是否缺列。扫描器的数字枚举与文法编号无对应关系，文件结束查 $。
 
-[单元测试](../tests/unit/test_parsegen.cpp) 通过真实扫描器和只维护状态栈的测试驱动验证 demo.mc。#14 将在归约时构造 AST 并处理源码语法诊断。
+[建表单元测试](../tests/unit/test_parsegen.cpp) 通过真实扫描器和只维护状态栈的驱动验证 demo.mc。#14 的 [正式解析器](../src/front/parser.cpp) 已在归约时构造 AST 并处理源码语法诊断，测试见 [test_parser.cpp](../tests/unit/test_parser.cpp)，接口与树形见 [解析器说明](parser.md)。
 
 完整的模块关系、手算过程、AST 契约和答辩阅读顺序见 [B 模块讲解与答辩指南](B模块讲解与答辩指南.md)。[可选教学工具](../tools/learning/README.md)提供 FIRST 逐轮变化、独立项集构造与文法变化实验。
