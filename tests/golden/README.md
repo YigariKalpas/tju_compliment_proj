@@ -33,4 +33,4 @@ TAC 各形态：
 
 ## 执行
 
-`tools/` 下的比对脚本遍历 `cases/*.mc`，逐阶段 dump 后与 `.expected.*` 比对，失败时打印首个差异点。
+`mc_tests` 的 `golden_token_cases_match` 遍历 `cases/*.mc`，用 `make_scanner` 扫描并逐行与同名 `.expected.tokens` 比对；失败时打印用例名与首个差异行（或行数差异）。`ctest --test-dir build --output-on-failure` 会执行该用例。

@@ -1,0 +1,66 @@
+1:1 int
+1:5 IDENT n
+1:6 ;
+2:1 int
+2:5 IDENT sum
+2:8 ;
+3:1 int
+3:5 IDENT i
+3:6 ;
+5:1 read
+5:5 (
+5:6 IDENT n
+5:7 )
+5:8 ;
+6:1 IDENT sum
+6:5 =
+6:7 NUMBER 0
+6:8 ;
+7:1 IDENT i
+7:3 =
+7:5 NUMBER 1
+7:6 ;
+9:1 while
+9:7 (
+9:8 IDENT i
+9:10 <=
+9:13 IDENT n
+9:14 )
+9:16 {
+10:5 IDENT sum
+10:9 =
+10:11 IDENT sum
+10:15 +
+10:17 IDENT i
+10:18 ;
+11:5 IDENT i
+11:7 =
+11:9 IDENT i
+11:11 +
+11:13 NUMBER 1
+11:14 ;
+12:1 }
+14:1 if
+14:4 (
+14:5 IDENT sum
+14:9 >
+14:11 NUMBER 100
+14:14 )
+14:16 {
+15:5 write
+15:10 (
+15:11 IDENT sum
+15:14 )
+15:15 ;
+16:1 }
+16:3 else
+16:8 {
+17:5 write
+17:10 (
+17:11 NUMBER 0
+17:13 -
+17:15 IDENT sum
+17:18 )
+17:19 ;
+18:1 }
+19:1 <eof>

@@ -1,15 +1,19 @@
-// 语法生成器（B 线）：specs/mini-c.y → gen/ 下的 LALR(1) 表 + 驱动器源码。
-// 骨架阶段只声明入口；冲突处理口径见 specs/mini-c.y 文件头与设计文档表 3-5。
+// 语法生成器：specs/mini-c.y → gen/parser.gen.cpp。
 #pragma once
 
 #include <string>
 
 #include "common/diagnostic.h"
+#include "common/token_table.h"
 
 namespace mc::parsegen {
 
-// 读文法 → 增广 → LR(0) 项集族 → 同 core 合并（LALR）→ 表构造（冲突报告）→ 驱动器生成。
-// outDir 必须已存在。文法错 / 冲突 > 预期 / 写出失败都写 diags 并返回 false，不抛异常。
+// outDir 必须已存在。读取失败、未解决的冲突和写出错误均写 diags 并返回 false。
 bool generate(const std::string& grammarPath, const std::string& outDir, DiagnosticSink& diags);
+
+// #23：使用 lexgen 解析出的同一张 TokenTable 校验 .y 的 %token 名称。
+// %token 必须是本次 .lex 实际声明的非 skip 名称；未知名称在 .y 声明处报 E9001。
+bool generate(const std::string& grammarPath, const std::string& outDir, const TokenTable& tokens,
+              DiagnosticSink& diags);
 
 }  // namespace mc::parsegen

@@ -1,0 +1,2 @@
+1:1 ==  [kind=Eq]
+2:1 <eof>  [kind=Eof]

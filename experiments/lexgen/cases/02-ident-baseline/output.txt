@@ -1,0 +1,5 @@
+1:1 IDENT abc  [kind=Ident]
+2:1 IDENT abc1  [kind=Ident]
+3:1 IDENT _x  [kind=Ident]
+4:1 IDENT Abc  [kind=Ident]
+5:1 <eof>  [kind=Eof]

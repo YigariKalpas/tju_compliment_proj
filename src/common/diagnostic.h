@@ -21,6 +21,7 @@ constexpr const char* kNonAsciiIdent = "E1004";
 constexpr const char* kRedefinition = "E2001";
 constexpr const char* kUndeclared = "E2002";
 constexpr const char* kReadNotIdent = "E2003";
+constexpr const char* kTacLowering = "E2004";
 
 constexpr const char* kUnexpectedToken = "E3001";
 constexpr const char* kUnexpectedEof = "E3002";

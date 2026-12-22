@@ -1,5 +1,4 @@
-// TAC 解释器（C 线）：验证前端产物，不依赖 LLVM。
-// 运行时错误（除零、未初始化读取）走 stderr + 非 0 退出码，不进 Diagnostic 体系。
+// TAC 解释器（D 线）：每次调用使用独立的变量和临时量表。
 #pragma once
 
 #include <iosfwd>
@@ -8,7 +7,8 @@
 
 namespace mc {
 
-// 逐条执行四元式：read 从 in 读整数，write 写 out（每值一行）。返回进程退出码。
+// 执行前检查所有标号和跳转目标。if 取非零分支，ifFalse 取零分支，比较结果为 0 或 1。
+// 成功返回 0；标号检查或执行失败时将指令位置和原因写入 stderr 并返回 1。
 int interpret(const TacProgram& program, std::istream& in, std::ostream& out);
 
 }  // namespace mc
