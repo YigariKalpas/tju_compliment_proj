@@ -50,6 +50,13 @@ nav button, .tabs button {
 button[aria-pressed=true] { color: var(--blue); font-weight: 600; border-color: var(--blue); }
 #startup-banner { margin-left: auto; font-size: 13px; }
 #startup-banner::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; margin-right: 8px; }
+.toolbar .opt-toggle { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; white-space: nowrap; }
+.opt-toggle input { accent-color: var(--blue); width: 16px; height: 16px; }
+#tac-panel { display: flex; flex-direction: column; }
+#tac-summary { padding: 9px 16px; background: #eef3ff; color: #244dc6; font-weight: 600; }
+.tac-columns { display: flex; min-height: 0; flex: 1; }
+.tac-columns pre { flex: 1; min-width: 0; }
+#original-tac { border-right: 1px solid var(--line); background: #f8fafc; }
 .toolbar { gap: 12px; padding: 20px 0 16px; }
 .toolbar select { min-width: 220px; }
 #restore { color: #546683; }

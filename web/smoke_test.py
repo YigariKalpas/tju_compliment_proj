@@ -68,6 +68,14 @@ def main() -> int:
     sample_map = {item["id"]: item for item in samples.get("samples", [])}
     check(status == 200 and len(sample_map) >= 7, "样例接口返回正常/错误样例", str(sample_map.keys()))
 
+    sample = sample_map["normal-optimize"]
+    status, raw = request("POST", "/api/run", {"source": sample["source"], "input": "3", "optimize": True})
+    data = json.loads(raw)
+    check(status == 200 and data["stdout"] == "30\n" and "--optimize" in data["command"]
+          and len(data["artifacts"]["originalTac"].splitlines()) == 10
+          and len(data["artifacts"]["tac"].splitlines()) == 5, "优化前后对照与执行结果")
+    check(request("POST", "/api/run", {"source": "", "optimize": "false"})[0] == 400,
+          "拒绝非布尔优化开关")
     demo_source = sample_map["normal-demo"]["source"]
     status, data = post_run(demo_source, "14\n")
     artifacts = data.get("artifacts", {})
@@ -75,6 +83,7 @@ def main() -> int:
     check(data.get("stdout", "").strip() == "105", "demo 输入 14 输出 105", repr(data.get("stdout")))
     check(all(data["stages"][k] == "pass" for k in ["lexer", "syntax", "sema", "astGraph", "tac", "run"]),
           "demo 全阶段通过", str(data.get("stages")))
+    check(artifacts.get("originalTac") is None and "--optimize" not in data["command"], "默认保留原始 TAC")
     check(bool(artifacts.get("tokens")) and "NUMBER 100" in artifacts.get("tokens", ""), "demo 生成 token 输出")
     check(bool(artifacts.get("astText")) and "Program" in artifacts.get("astText", ""), "demo 生成 AST 文本")
     check(bool(artifacts.get("astSvg")) and "<svg" in artifacts.get("astSvg", ""), "demo 生成真实 AST SVG")
