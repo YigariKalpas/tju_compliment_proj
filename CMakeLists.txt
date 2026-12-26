@@ -93,6 +93,8 @@ add_library(mc_ir STATIC
     src/ir/quad.cpp
     src/ir/tac.cpp
     src/ir/interp.cpp
+    src/ir/arithmetic.cpp
+    src/ir/optimize.cpp
 )
 target_link_libraries(mc_ir PUBLIC mc_front)
 mc_set_warnings(mc_ir)
@@ -153,7 +155,7 @@ add_test(NAME unit COMMAND mc_tests)
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
-    foreach(suite smoke pipeline errors svg)
+    foreach(suite smoke pipeline optimized errors svg)
         add_test(NAME cli_${suite} COMMAND "${Python3_EXECUTABLE}" -X utf8
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/cli.py" $<TARGET_FILE:mc> ${suite}
             $<TARGET_FILE:mc-gen> $<TARGET_FILE:lr-debug>)

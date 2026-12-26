@@ -5,12 +5,14 @@
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
+#include <utility>
 
 #include "cli/graphviz.h"
 #include "front/parser.h"
 #include "front/scanner.h"
 #include "front/sema.h"
 #include "ir/interp.h"
+#include "ir/optimize.h"
 #include "lexgen/automata.h"
 #include "viz/ast_dot.h"
 
@@ -21,7 +23,7 @@ namespace fs = std::filesystem;
 struct Options {
     fs::path source, input, out;
     fs::path lex = "specs/mini-c.lex";
-    bool tokens = false, ast = false, tac = false, execute = false;
+    bool optimize = false, tokens = false, ast = false, tac = false, execute = false;
     bool dot = false, svg = false, nfa = false, dfa = false, min = false;
 
     bool graphs() const { return nfa || dfa || min; }
@@ -34,6 +36,8 @@ Options parse_args(const std::vector<std::string>& args) {
         const auto& arg = args[i];
         if (arg == "--run")
             o.execute = true;
+        else if (arg == "--optimize")
+            o.optimize = true;
         else if (arg == "--dump-tokens")
             o.tokens = true;
         else if (arg == "--dump-ast")
@@ -65,6 +69,8 @@ Options parse_args(const std::vector<std::string>& args) {
         o.execute = true;
     if (o.source.empty() && (o.tokens || o.needsParser()))
         throw std::invalid_argument("缺少源文件");
+    if (o.optimize && !o.execute && !o.tac)
+        throw std::invalid_argument("--optimize 需要执行程序或导出 TAC");
     if (!o.execute && !o.input.empty())
         throw std::invalid_argument("--input 需要执行程序，请添加 --run");
     return o;
@@ -180,9 +186,14 @@ int compile(const Options& o) {
     check(*result.root, diags);
     if (failed(diags))
         return 1;
-    const auto tac = lower(*result.root, diags);
+    auto tac = lower(*result.root, diags);
     if (failed(diags))
         return 1;
+    if (o.optimize) {
+        if (o.tac && (o.execute || !o.out.empty()))
+            save(o, "tac.original.txt", format(tac));
+        tac = optimize(std::move(tac));
+    }
     if (o.tac)
         dump_text(o, "tac.txt", format(tac));
     if (!o.execute)
