@@ -24,6 +24,7 @@ void printUsage() {
                 "  %s --help        本帮助\n\n"
                 "  mc <源文件> [--run] [--input 文件] [--out 目录]\n"
                 "  --dump-tokens / --dump-ast / --dump-tac    导出 token、AST 文本、四元式\n"
+                "  --optimize                                优化 TAC 后导出或执行，默认关闭\n"
                 "  --ast-dot / --ast-svg                     导出 ast.dot，后者再用 dot 生成 ast.svg\n"
                 "  --dump-nfa / --dump-dfa / --dump-min      导出自动机 DOT，可单独使用\n"
                 "  --lex 文件                                仅指定自动机规则，默认 specs/mini-c.lex\n\n"

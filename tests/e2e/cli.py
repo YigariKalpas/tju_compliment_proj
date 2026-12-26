@@ -68,6 +68,54 @@ def path_without_dot():
     return os.pathsep.join(entries)
 
 
+def optimized():
+    sample = ROOT / "samples/optimize.mc"
+    plain = invoke(sample, "--dump-tac").stdout
+    short = invoke(sample, "--optimize", "--dump-tac").stdout
+    assert len(plain.splitlines()) == 10 and len(short.splitlines()) == 5
+    assert b"3 * 4" not in short and b"+ 14" in short
+    assert short.count(b"x + 1") == 1 and b"t3 * t3" in short and b"99" not in short
+    p = invoke(sample, "--run", "--dump-tac", "--optimize", "--out", "opt", stdin=b"3")
+    assert p.stdout == invoke(sample, stdin=b"3").stdout == b"30\n"
+    assert Path("opt/tac.txt").read_bytes() == short
+    assert Path("opt/tac.original.txt").read_bytes() == plain
+    invoke(sample, "--dump-ast", "--optimize", status=2)
+
+    src = Path("opt.mc")
+    for source, data, expected in [
+        ("write(2 + 3 * 4); write(-7 / 2); write(3 >= 2);", b"", b"14\n-3\n1\n"),
+        ("int x; read(x); write(x+1); x=x+1; write(x+1);", b"2", b"3\n4\n"),
+        ("int x; read(x); write(x+1); read(x); write(x+1);", b"4 9", b"5\n10\n"),
+        ("int x; read(x); int y=5; if (x) y=6; write(y);", b"0", b"5\n"),
+        ("int x; read(x); int y=5; if (x) y=6; write(y);", b"1", b"6\n"),
+        ("int i=3; while(i>0){write(i); i=i-1;}", b"", b"3\n2\n1\n"),
+        ("write(0 && 1/0); write(1 || 1/0);", b"", b"0\n1\n"),
+        ("int x; read(x); write((x+1) + (x && 7));", b"4", b"6\n"),
+        ("int x; read(x); write(x!=0 && 10/x>1);", b"0", b"0\n"),
+        ("if(0) write(1/0); else write(5);", b"", b"5\n"),
+        ("int x=1; x=2;", b"", b""),
+    ]:
+        src.write_text(source, encoding="utf-8")
+        assert invoke(src, stdin=data).stdout == invoke(src, "--optimize", stdin=data).stdout == expected
+    src.write_text("if(0) write(1/0); write(5);", encoding="utf-8")
+    assert b"1 / 0" not in invoke(src, "--optimize", "--dump-tac").stdout
+    for source, data, error in [
+        ("int a=3; write(a); int x=5/0; x=1; write(x);", b"", "除零"),
+        ("int x=2147483647+1; x=1; write(x);", b"", "溢出"),
+        ("write((-2147483647-1)/-1);", b"", "溢出"),
+        ("write(-(-2147483647-1));", b"", "溢出"),
+        ("int x; int y=x; y=1; write(y);", b"", "未初始化"),
+        ("int x; read(x); x=3; write(x);", b"", "输入失败"),
+        ("int x; read(x); write(x);", b"2147483648", "超出"),
+        ("write(0 && missing);", b"", "E2002"),
+    ]:
+        src.write_text(source, encoding="utf-8")
+        before = invoke(src, stdin=data, status=1)
+        after = invoke(src, "--optimize", stdin=data, status=1)
+        assert before.stdout == after.stdout
+        assert error.encode() in before.stderr and error.encode() in after.stderr, (source, after.stderr)
+
+
 def pipeline():
     for src in sorted(CASES.glob("*.mc")):
         data = src.with_suffix(".in")
@@ -140,6 +188,6 @@ with tempfile.TemporaryDirectory() as temp:
     previous = Path.cwd()
     try:
         os.chdir(temp)
-        {"smoke": smoke, "pipeline": pipeline, "errors": errors, "svg": svg}[sys.argv[2]]()
+        {"smoke": smoke, "optimized": optimized, "pipeline": pipeline, "errors": errors, "svg": svg}[sys.argv[2]]()
     finally:
         os.chdir(previous)

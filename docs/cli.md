@@ -18,6 +18,7 @@ cmake --build build --config Release -j 4
 
 | 参数 | 行为 |
 | --- | --- |
+| `--optimize` | [优化 TAC](tac-optimization.md) 后执行或导出。搭配 `--dump-tac` 写文件时，`tac.original.txt` 保留原始指令，`tac.txt` 对应执行版本 |
 | `--dump-tokens` | 用 Scanner 逐项调用 `format(Token)`，正常时包含 EOF，遇到词法错误保留到首个错误 token |
 | `--dump-ast` | 用 `dump(*root)` 输出带行列的 AST 文本 |
 | `--ast-dot` | 生成 `ast.dot`，无需安装 Graphviz |

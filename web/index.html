@@ -28,6 +28,7 @@
             <label for="samples">示例程序</label>
             <select id="samples" aria-label="示例程序"><option>加载中…</option></select>
             <button id="restore" title="重新加载所选样例">↺ 重置</button>
+            <label class="opt-toggle"><input type="checkbox" id="optimize"> 优化 TAC</label>
             <button id="run-button" class="primary" disabled>
                 <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path fill="currentColor" d="M2 1v12l11-6z"/></svg>
                 编译运行 <kbd>Ctrl ↵</kbd>
@@ -54,13 +55,19 @@
                     <div class="tabs" aria-label="编译产物">
                         <button data-product="ast-svg-box" aria-pressed="true">语法树 AST</button>
                         <button data-product="tokens">词法 Token</button>
-                        <button data-product="tac">四元式 TAC</button>
+                        <button data-product="tac-panel">四元式 TAC</button>
                         <button data-product="ast-text">AST 文本</button>
                         <button data-product="ast-dot">DOT</button>
                     </div>
                     <div id="ast-svg-box" class="svg-box"></div>
                     <pre id="tokens" class="output-box" hidden></pre>
-                    <pre id="tac" class="output-box" hidden></pre>
+                    <div id="tac-panel" hidden>
+                        <div id="tac-summary" hidden></div>
+                        <div class="tac-columns">
+                            <pre id="original-tac" class="output-box" hidden></pre>
+                            <pre id="tac" class="output-box"></pre>
+                        </div>
+                    </div>
                     <pre id="ast-text" class="output-box" hidden></pre>
                     <pre id="ast-dot" class="output-box" hidden></pre>
                 </section>
