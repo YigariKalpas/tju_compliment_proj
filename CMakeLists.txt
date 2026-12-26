@@ -95,6 +95,7 @@ add_library(mc_ir STATIC
     src/ir/interp.cpp
     src/ir/arithmetic.cpp
     src/ir/optimize.cpp
+    src/ir/llvm.cpp
 )
 target_link_libraries(mc_ir PUBLIC mc_front)
 mc_set_warnings(mc_ir)
@@ -154,6 +155,12 @@ mc_set_warnings(mc_tests)
 add_test(NAME unit COMMAND mc_tests)
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
+option(MC_TEST_LLVM "启用需要已安装 LLVM 的本机后端端到端测试" OFF)
+if(MC_TEST_LLVM AND Python3_Interpreter_FOUND)
+    add_test(NAME llvm_native COMMAND "${Python3_EXECUTABLE}" -X utf8
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/llvm_native.py" --mc $<TARGET_FILE:mc>)
+    set_tests_properties(llvm_native PROPERTIES TIMEOUT 300)
+endif()
 if(Python3_Interpreter_FOUND)
     foreach(suite smoke pipeline optimized errors svg)
         add_test(NAME cli_${suite} COMMAND "${Python3_EXECUTABLE}" -X utf8

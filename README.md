@@ -39,6 +39,7 @@ samples/demo.mc ──► token 流 → AST → 语义检查 → TAC（四元式
 | 词法 | RE → Thompson → 子集构造 → 划分细化最小化 → 表驱动扫描器（最长匹配 + 回退）|
 | 语法 | **LALR(1)**：FIRST、LR 项集与展望符、分析表和冲突处理 |
 | 中间代码 | TAC 四元式、短路回填、自写解释器和[可选优化](docs/tac-optimization.md) |
+| 目标代码 | 导出 LLVM IR，支持[生成 Windows x64 可执行文件](docs/llvm-backend.md) |
 | 文法扩展 | 一元负号 `-`、逻辑与 `&&`、逻辑或 `\|\|`（优先级分层实现） |
 | 排期 | 8 天，按任务依赖推进，具体 DDL 见当前计划与 Issue |
 
