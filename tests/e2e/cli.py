@@ -172,6 +172,21 @@ def errors():
     assert Path("ast.txt").read_bytes() == src.read_bytes()
 
 
+def llvm_ir():
+    src = Path("source.mc")
+    src.write_text("write(2+3*4);", encoding="ascii")
+    for extra in ([], ["--optimize"]):
+        out = Path("optimized" if extra else "original")
+        invoke(src, "--emit-llvm", "--out", out, *extra)
+        ir = (out / "program.ll").read_text(encoding="utf8")
+        assert "define i32 @main()" in ir and "mc_write" in ir
+    for index, source in enumerate(("write(2+*3);", "write(x);", "write(1); @")):
+        src.write_text(source, encoding="ascii")
+        out = Path("invalid-" + str(index))
+        invoke(src, "--emit-llvm", "--out", out, status=1)
+        assert not (out / "program.ll").exists()
+
+
 def svg():
     if not shutil.which("dot"):
         print("Graphviz dot unavailable")
@@ -188,6 +203,6 @@ with tempfile.TemporaryDirectory() as temp:
     previous = Path.cwd()
     try:
         os.chdir(temp)
-        {"smoke": smoke, "optimized": optimized, "pipeline": pipeline, "errors": errors, "svg": svg}[sys.argv[2]]()
+        {"llvm_ir": llvm_ir, "smoke": smoke, "optimized": optimized, "pipeline": pipeline, "errors": errors, "svg": svg}[sys.argv[2]]()
     finally:
         os.chdir(previous)

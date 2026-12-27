@@ -12,6 +12,7 @@
 #include "front/scanner.h"
 #include "front/sema.h"
 #include "ir/interp.h"
+#include "ir/llvm.h"
 #include "ir/optimize.h"
 #include "lexgen/automata.h"
 #include "viz/ast_dot.h"
@@ -23,11 +24,11 @@ namespace fs = std::filesystem;
 struct Options {
     fs::path source, input, out;
     fs::path lex = "specs/mini-c.lex";
-    bool optimize = false, tokens = false, ast = false, tac = false, execute = false;
+    bool optimize = false, tokens = false, ast = false, tac = false, execute = false, llvm = false;
     bool dot = false, svg = false, nfa = false, dfa = false, min = false;
 
     bool graphs() const { return nfa || dfa || min; }
-    bool needsParser() const { return execute || ast || dot || svg || tac; }
+    bool needsParser() const { return execute || ast || dot || svg || tac || llvm; }
 };
 
 Options parse_args(const std::vector<std::string>& args) {
@@ -44,6 +45,8 @@ Options parse_args(const std::vector<std::string>& args) {
             o.ast = true;
         else if (arg == "--dump-tac")
             o.tac = true;
+        else if (arg == "--emit-llvm")
+            o.llvm = true;
         else if (arg == "--ast-dot")
             o.dot = true;
         else if (arg == "--ast-svg")
@@ -69,7 +72,7 @@ Options parse_args(const std::vector<std::string>& args) {
         o.execute = true;
     if (o.source.empty() && (o.tokens || o.needsParser()))
         throw std::invalid_argument("缺少源文件");
-    if (o.optimize && !o.execute && !o.tac)
+    if (o.optimize && !o.execute && !o.tac && !o.llvm)
         throw std::invalid_argument("--optimize 需要执行程序或导出 TAC");
     if (!o.execute && !o.input.empty())
         throw std::invalid_argument("--input 需要执行程序，请添加 --run");
@@ -180,7 +183,7 @@ int compile(const Options& o) {
             throw std::runtime_error("Graphviz dot 生成 SVG 失败，请检查 PATH 和输出目录。已保留 " +
                                      dot.u8string());
     }
-    if (!o.tac && !o.execute)
+    if (!o.tac && !o.execute && !o.llvm)
         return 0;
 
     check(*result.root, diags);
@@ -196,6 +199,8 @@ int compile(const Options& o) {
     }
     if (o.tac)
         dump_text(o, "tac.txt", format(tac));
+    if (o.llvm)
+        dump_text(o, "program.ll", emit_llvm(tac));
     if (!o.execute)
         return 0;
 
