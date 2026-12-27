@@ -149,6 +149,8 @@ function clearRun(message = "待运行") {
         $(id).textContent = "—";
     }
     $("ast-svg-box").textContent = message;
+    $("original-tac").hidden = $("tac-summary").hidden = true;
+    $("original-tac").textContent = $("tac-summary").textContent = "";
 }
 
 function renderRun(payload) {
@@ -161,6 +163,14 @@ function renderRun(payload) {
         tokens: artifacts.tokens, "ast-text": artifacts.astText, "ast-dot": artifacts.astDot, tac: artifacts.tac,
     })) {
         $(id).textContent = value == null ? "未生成" : value || "无指令";
+    }
+    if (artifacts.originalTac != null && artifacts.tac != null) {
+        const count = text => text.split("\n").filter(line => line.trim()).length;
+        const before = count(artifacts.originalTac), after = count(artifacts.tac);
+        $("original-tac").hidden = $("tac-summary").hidden = false;
+        $("original-tac").textContent = artifacts.originalTac || "无指令";
+        $("tac-summary").textContent = "原始 " + before + " 条 → 优化后 " + after +
+            " 条（执行右侧代码）";
     }
     if (artifacts.astSvg) {
         replaceSvg($("ast-svg-box"), artifacts.astSvg, "AST SVG", runObjectUrls);
@@ -185,7 +195,7 @@ async function runFlow() {
         const payload = await api("/api/run", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ source: source.value, input: input.value }),
+            body: JSON.stringify({ source: source.value, input: input.value, optimize: $("optimize").checked }),
         });
         if (current === revision) renderRun(payload);
     } catch (error) {
@@ -203,6 +213,9 @@ function resetSample() {
     if (!sample) return;
     source.value = sample.source;
     input.value = sample.input;
+    $("optimize").checked = sample.id === "normal-optimize";
+    if ($("optimize").checked)
+        selectPanel(document.querySelector('[data-product="tac-panel"]'), "product");
     $("filename").textContent = sample.id.startsWith("normal-") ? sample.id.slice(7) + ".mc" : "example.mc";
     source.scrollTop = source.scrollLeft = 0;
     highlight();
@@ -342,6 +355,7 @@ new ResizeObserver(syncScroll).observe(source);
 source.onscroll = syncScroll;
 source.oninput = () => { highlight(); clearRun(); };
 input.oninput = () => clearRun();
+$("optimize").onchange = () => clearRun();
 $("samples").onchange = resetSample;
 $("restore").onclick = resetSample;
 $("run-button").onclick = runFlow;

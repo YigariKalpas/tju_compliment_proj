@@ -40,6 +40,7 @@ write(n == 0 || 10 / n > 1);
 ERROR_SAMPLES = [
     ("normal-demo", "正常样例：demo.mc", "samples/demo.mc", "14\n"),
     ("normal-flow", "正常样例：flow.mc", "tests/e2e/flow.mc", "tests/e2e/flow.in"),
+    ("normal-optimize", "优化对照：三地址代码", "samples/optimize.mc", "3\n"),
     ("error-E1001", "错误样例：E1001 词法错误", "write(1); @", ""),
     ("error-E3001", "错误样例：E3001 语法错误", "write(1); write();", ""),
     ("error-E3002", "错误样例：E3002 意外 EOF", "write(1); if(1){", ""),
@@ -195,7 +196,7 @@ def derive_stages(result: dict[str, Any], artifacts: dict[str, str | None]) -> d
             for i, name in enumerate(order)}
 
 
-def run_compile(source: str, input_text: str) -> tuple[int, dict[str, Any]]:
+def run_compile(source: str, input_text: str, optimize: bool = False) -> tuple[int, dict[str, Any]]:
     mc = Config.mc
     if not mc.is_file():
         return 503, {
@@ -222,6 +223,8 @@ def run_compile(source: str, input_text: str) -> tuple[int, dict[str, Any]]:
             "--out",
             str(out_dir),
         ]
+        if optimize:
+            args.append("--optimize")
         result = run_command(args)
         if result.get("startupError"):
             return 503, {"startup": True, "error": result["stderr"]}
@@ -231,6 +234,7 @@ def run_compile(source: str, input_text: str) -> tuple[int, dict[str, Any]]:
             "astDot": read_optional(out_dir / "ast.dot"),
             "astSvg": read_optional(out_dir / "ast.svg"),
             "tac": read_optional(out_dir / "tac.txt"),
+            "originalTac": read_optional(out_dir / "tac.original.txt"),
         }
         stages = derive_stages(result, artifacts)
         diagnostics = parse_diagnostics(result.get("stderr", ""))
@@ -246,7 +250,8 @@ def run_compile(source: str, input_text: str) -> tuple[int, dict[str, Any]]:
             "artifacts": artifacts,
             "stages": stages,
             "command": [str(mc), "<source.mc>", "--dump-tokens", "--dump-ast", "--ast-svg",
-                         "--dump-tac", "--run", "--input", "<input.txt>", "--out", "<per-request-out>"],
+                         "--dump-tac", "--run", "--input", "<input.txt>", "--out", "<per-request-out>"]
+                       + (["--optimize"] if optimize else []),
         }
         return 200, payload
 
@@ -458,13 +463,16 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("请求体必须是 JSON 对象")
             source = data.get("source")
             input_text = data.get("input", "")
+            optimize = data.get("optimize", False)
+            if not isinstance(optimize, bool):
+                raise ValueError("optimize 必须是布尔值")
             if not isinstance(source, str) or not isinstance(input_text, str):
                 raise ValueError("source/input 必须是字符串")
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
             self.send_json(400, {"error": f"请求格式错误: {exc}"})
             return
         try:
-            status, payload = run_compile(source, input_text)
+            status, payload = run_compile(source, input_text, optimize)
             self.send_json(status, payload)
         except Exception as exc:  # noqa: BLE001
             self.send_json(500, {"error": f"运行请求处理失败: {exc}"})

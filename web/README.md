@@ -35,6 +35,12 @@ python3 -X utf8 web\server.py --mc build\mc.exe
 - `--timeout`：单次编译/运行超时秒数，默认 15；
 - `--dot`：指定 Graphviz 的 `dot` 或 `dot.exe` 文件。该路径同时用于 AST 和三种自动机图，无需修改系统 PATH。
 
+## TAC 优化对照
+
+选择“优化对照：三地址代码”，保留标准输入 3，点击“编译运行”。页面会勾选“优化 TAC”，打开“四元式 TAC”页签。左侧为原始 10 条，右侧为实际执行的 5 条，结果为 30。取消勾选并重新运行可验证原始版本。其他样例默认关闭优化，也可以手动开启。
+
+`POST /api/run` 接受可选布尔字段 `optimize`，默认值为 `false`。`artifacts.tac` 对应本次执行版本，`artifacts.originalTac` 仅在开启优化并生成 TAC 时有值。详见[优化说明](../docs/tac-optimization.md)。
+
 ## 演示步骤
 
 1. 打开页面后查看右上角的连接状态。鼠标悬停可查看工具路径，页面自动运行一次仓库中的 `demo.mc`。
