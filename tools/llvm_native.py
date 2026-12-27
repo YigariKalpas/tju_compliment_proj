@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import threading
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = threading.Lock()
@@ -56,11 +57,16 @@ def build_native(ir, out, llvm_bin=None, optimize=True):
         for source, name in zip(sources, ("runtime.obj", "arithmetic.obj")):
             target = cache / name
             if not target.is_file():
-                temporary = target.with_suffix(".tmp.obj")
-                execute([clang, "-c", "-O2", "-std=c++17", "-fexceptions", "-fcxx-exceptions",
-                         "-I", ROOT / "src", "-finput-charset=UTF-8", "-fexec-charset=UTF-8",
-                         source, "-o", temporary], log)
-                temporary.replace(target)
+                # 每个进程独占临时目录，编译完成后原子发布，已有缓存直接复用。
+                with tempfile.TemporaryDirectory(prefix="compile-", dir=cache) as directory:
+                    temporary = Path(directory) / name
+                    execute([clang, "-c", "-O2", "-std=c++17", "-fexceptions", "-fcxx-exceptions",
+                             "-I", ROOT / "src", "-finput-charset=UTF-8", "-fexec-charset=UTF-8",
+                             source, "-o", temporary], log)
+                    try:
+                        os.link(temporary, target)
+                    except FileExistsError:
+                        pass
     execute([assembler, ir, "-o", out / "program.bc"], log)
     optimized = out / "program.optimized.ll"
     execute([opt, "-S", "-passes=" + ("default<O2>" if optimize else "verify"),

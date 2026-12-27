@@ -156,13 +156,19 @@ add_test(NAME unit COMMAND mc_tests)
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 option(MC_TEST_LLVM "启用需要已安装 LLVM 的本机后端端到端测试" OFF)
-if(MC_TEST_LLVM AND Python3_Interpreter_FOUND)
+if(MC_TEST_LLVM)
+    if(NOT Python3_Interpreter_FOUND)
+        message(FATAL_ERROR "MC_TEST_LLVM=ON requires a Python 3 interpreter")
+    endif()
     add_test(NAME llvm_native COMMAND "${Python3_EXECUTABLE}" -X utf8
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/llvm_native.py" --mc $<TARGET_FILE:mc>)
     set_tests_properties(llvm_native PROPERTIES TIMEOUT 300)
+    add_test(NAME llvm_cache COMMAND "${Python3_EXECUTABLE}" -X utf8
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/llvm_cache.py" --mc $<TARGET_FILE:mc>)
+    set_tests_properties(llvm_cache PROPERTIES TIMEOUT 120)
 endif()
 if(Python3_Interpreter_FOUND)
-    foreach(suite smoke pipeline optimized errors svg)
+    foreach(suite smoke pipeline optimized errors svg llvm_ir)
         add_test(NAME cli_${suite} COMMAND "${Python3_EXECUTABLE}" -X utf8
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/cli.py" $<TARGET_FILE:mc> ${suite}
             $<TARGET_FILE:mc-gen> $<TARGET_FILE:lr-debug>)
